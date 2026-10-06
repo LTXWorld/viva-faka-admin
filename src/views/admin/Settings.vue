@@ -183,7 +183,6 @@ const form = reactive({
     site_icon: '',
     site_description: createLocalizedField(),
   },
-  card_redeem_url: '',
   card_redeem_rules: [] as CardRedeemRule[],
   currency: 'CNY',
   order_max_refund_days: 30,
@@ -382,7 +381,6 @@ const fetchSettings = async () => {
         form.brand.site_icon = String(brand.site_icon || '')
         form.brand.site_description = normalizeLocalizedField(brand.site_description)
       }
-      form.card_redeem_url = String(data.card_redeem_url || '')
       form.card_redeem_rules = Array.isArray(data.card_redeem_rules)
         ? data.card_redeem_rules.map((item: unknown) => {
           const rule = (item || {}) as Record<string, unknown>
@@ -598,9 +596,6 @@ const validateCardRedeemSettings = () => {
       return false
     }
   }
-  if (form.card_redeem_url.trim() && !isValidURL(form.card_redeem_url.trim())) {
-    throw new Error(t('admin.settings.cardRedeem.invalidDefaultURL'))
-  }
   if (form.card_redeem_rules.length > cardRedeemRulesMaxCount) {
     throw new Error(t('admin.settings.cardRedeem.limitTip'))
   }
@@ -621,7 +616,6 @@ const saveSiteSettings = async () => {
     key: 'site_config',
     value: {
       brand: form.brand,
-      card_redeem_url: form.card_redeem_url.trim(),
       card_redeem_rules: form.card_redeem_rules.map((rule) => ({ prefix: rule.prefix.trim(), url: rule.url.trim() })),
       currency: String(form.currency || 'CNY').trim().toUpperCase(),
       contact: form.contact,
@@ -929,11 +923,6 @@ onMounted(() => {
           <div class="space-y-2">
             <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.brand.siteUrl') }}</label>
             <Input v-model="form.brand.site_url" :placeholder="t('admin.settings.brand.siteUrlPlaceholder')" />
-          </div>
-          <div class="space-y-2">
-            <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.brand.cardRedeemUrl') }}</label>
-            <Input v-model="form.card_redeem_url" type="url" :placeholder="t('admin.settings.brand.cardRedeemUrlPlaceholder')" />
-            <p class="text-xs text-muted-foreground">{{ t('admin.settings.brand.cardRedeemUrlTip') }}</p>
           </div>
           <div class="space-y-4 rounded-xl border border-border p-4 md:col-span-2">
             <div class="flex flex-wrap items-center justify-between gap-3">
