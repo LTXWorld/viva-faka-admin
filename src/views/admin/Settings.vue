@@ -43,6 +43,8 @@ type SiteScriptItem = {
 
 const siteScriptsMaxCount = 20
 const footerLinksMaxCount = 20
+const cardRedeemRulesMaxCount = 100
+type CardRedeemRule = { prefix: string; url: string }
 
 const registrationForm = reactive({
   registration_enabled: true,
@@ -182,6 +184,7 @@ const form = reactive({
     site_description: createLocalizedField(),
   },
   card_redeem_url: '',
+  card_redeem_rules: [] as CardRedeemRule[],
   currency: 'CNY',
   order_max_refund_days: 30,
   contact: {
@@ -380,6 +383,11 @@ const fetchSettings = async () => {
         form.brand.site_description = normalizeLocalizedField(brand.site_description)
       }
       form.card_redeem_url = String(data.card_redeem_url || '')
+      form.card_redeem_rules = Array.isArray(data.card_redeem_rules)
+        ? data.card_redeem_rules.map((item: unknown) => {
+          const rule = (item || {}) as Record<string, unknown>
+          return { prefix: String(rule.prefix || ''), url: String(rule.url || '') }
+        }) : []
       {
         const rawCurrency = String(data.currency || 'CNY').trim().toUpperCase()
         form.currency = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : 'CNY'
@@ -581,12 +589,40 @@ const saveRegistrationSettings = async () => {
   })
 }
 
+const validateCardRedeemSettings = () => {
+  const isValidURL = (raw: string) => {
+    try {
+      const url = new URL(raw)
+      return raw.startsWith('https://') && !!url.hostname && !url.username && !url.password && new TextEncoder().encode(raw).length <= 500
+    } catch {
+      return false
+    }
+  }
+  if (form.card_redeem_url.trim() && !isValidURL(form.card_redeem_url.trim())) {
+    throw new Error(t('admin.settings.cardRedeem.invalidDefaultURL'))
+  }
+  if (form.card_redeem_rules.length > cardRedeemRulesMaxCount) {
+    throw new Error(t('admin.settings.cardRedeem.limitTip'))
+  }
+  const seen = new Set<string>()
+  form.card_redeem_rules.forEach((rule, index) => {
+    const prefix = rule.prefix.trim()
+    if (!prefix || /[\s\u0000-\u001f\u007f-\u009f]/u.test(prefix) || new TextEncoder().encode(prefix).length > 128 || !isValidURL(rule.url.trim())) {
+      throw new Error(t('admin.settings.cardRedeem.invalidRule', { row: index + 1 }))
+    }
+    const key = prefix.toUpperCase()
+    if (seen.has(key)) throw new Error(t('admin.settings.cardRedeem.duplicatePrefix', { row: index + 1 }))
+    seen.add(key)
+  })
+}
+
 const saveSiteSettings = async () => {
   const payload = {
     key: 'site_config',
     value: {
       brand: form.brand,
       card_redeem_url: form.card_redeem_url.trim(),
+      card_redeem_rules: form.card_redeem_rules.map((rule) => ({ prefix: rule.prefix.trim(), url: rule.url.trim() })),
       currency: String(form.currency || 'CNY').trim().toUpperCase(),
       contact: form.contact,
       seo: form.seo,
@@ -747,6 +783,7 @@ const saveSettings = async () => {
     } else if (currentTab.value === 'dashboard') {
       await saveDashboardSettings()
     } else {
+      validateCardRedeemSettings()
       await saveRegistrationSettings()
       await saveOrderSettings()
       await saveSiteSettings()
@@ -897,6 +934,30 @@ onMounted(() => {
             <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.brand.cardRedeemUrl') }}</label>
             <Input v-model="form.card_redeem_url" type="url" :placeholder="t('admin.settings.brand.cardRedeemUrlPlaceholder')" />
             <p class="text-xs text-muted-foreground">{{ t('admin.settings.brand.cardRedeemUrlTip') }}</p>
+          </div>
+          <div class="space-y-4 rounded-xl border border-border p-4 md:col-span-2">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h3 class="font-semibold">{{ t('admin.settings.cardRedeem.title') }}</h3>
+              <Button type="button" variant="outline" size="sm" :disabled="loading || form.card_redeem_rules.length >= cardRedeemRulesMaxCount"
+                @click="form.card_redeem_rules.push({ prefix: '', url: '' })">
+                {{ t('admin.settings.cardRedeem.addRule') }}
+              </Button>
+            </div>
+            <p class="text-xs text-muted-foreground">{{ t('admin.settings.cardRedeem.tip') }}</p>
+            <p v-if="!form.card_redeem_rules.length" class="text-sm text-muted-foreground">{{ t('admin.settings.cardRedeem.empty') }}</p>
+            <div v-for="(rule, index) in form.card_redeem_rules" :key="index" class="grid grid-cols-1 items-end gap-3 rounded-lg bg-muted/30 p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
+              <div class="space-y-2">
+                <Label :for="`redeem-prefix-${index}`">{{ t('admin.settings.cardRedeem.prefix') }}</Label>
+                <Input :id="`redeem-prefix-${index}`" v-model="rule.prefix" maxlength="128" :placeholder="t('admin.settings.cardRedeem.prefixPlaceholder')" />
+              </div>
+              <div class="space-y-2">
+                <Label :for="`redeem-url-${index}`">{{ t('admin.settings.cardRedeem.url') }}</Label>
+                <Input :id="`redeem-url-${index}`" v-model="rule.url" type="url" maxlength="500" placeholder="https://example.com/redeem" />
+              </div>
+              <Button type="button" variant="ghost" :disabled="loading" :aria-label="t('admin.settings.cardRedeem.removeRule', { row: index + 1 })"
+                @click="form.card_redeem_rules.splice(index, 1)">{{ t('admin.common.delete') }}</Button>
+            </div>
+            <p class="text-xs text-muted-foreground">{{ t('admin.settings.cardRedeem.limitTip') }}</p>
           </div>
           <div class="space-y-2">
             <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.brand.siteIcon') }}</label>
