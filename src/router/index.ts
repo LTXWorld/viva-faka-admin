@@ -150,6 +150,12 @@ const routes = [
         meta: { permission: 'GET:/admin/coupons' },
       },
       {
+        path: 'coupon-draw-campaigns',
+        name: 'coupon-draw-campaigns',
+        component: () => import('@/views/admin/CouponDrawCampaigns.vue'),
+        meta: { permission: 'GET:/admin/coupon-draw-campaigns' },
+      },
+      {
         path: 'promotions',
         name: 'promotions',
         component: () => import('@/views/admin/Promotions.vue'),

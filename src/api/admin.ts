@@ -5,6 +5,7 @@ import type {
   AdminFulfillment,
   AdminCardSecret,
   AdminCoupon,
+  AdminCouponDrawCampaignInput,
   AdminMemberLevel,
   AdminMemberLevelPrice,
   AdminPromotion,
@@ -427,6 +428,9 @@ export const adminAPI = {
   getCoupons: (params?: Record<string, unknown>) => api.get('/admin/coupons', { params }),
   updateCoupon: (id: number, data: Partial<AdminCoupon>) => api.put(`/admin/coupons/${id}`, data),
   deleteCoupon: (id: number) => api.delete(`/admin/coupons/${id}`),
+  getCouponDrawCampaigns: (params?: Record<string, unknown>) => api.get('/admin/coupon-draw-campaigns', { params }),
+  createCouponDrawCampaign: (data: AdminCouponDrawCampaignInput) => api.post('/admin/coupon-draw-campaigns', data),
+  updateCouponDrawCampaign: (id: number, data: AdminCouponDrawCampaignInput) => api.put(`/admin/coupon-draw-campaigns/${id}`, data),
   generateGiftCards: (data: AdminGenerateGiftCardsPayload) =>
     api.post('/admin/gift-cards/generate', data),
   getGiftCards: (params?: Record<string, unknown>) => api.get('/admin/gift-cards', { params }),

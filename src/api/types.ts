@@ -248,6 +248,34 @@ export interface AdminCoupon {
   updated_at: string
 }
 
+export interface AdminCouponDrawCampaign {
+  id: number
+  name: string
+  starts_at: string
+  ends_at: string
+  min_amount: number | string
+  is_active: boolean
+  product_ids: number[] | null
+  tiers: {
+    id: number
+    amount: number | string
+    quantity: number
+    remaining: number
+    used_count: number
+    locked: boolean
+  }[]
+}
+
+export interface AdminCouponDrawCampaignInput {
+  name: string
+  starts_at: string
+  ends_at: string
+  min_amount: number
+  is_active: boolean
+  product_ids: number[]
+  tiers: { amount: number; quantity: number }[]
+}
+
 // --- GiftCard ---
 export interface AdminGiftCard {
   id: number

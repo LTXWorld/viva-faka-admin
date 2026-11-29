@@ -24,6 +24,7 @@ import {
   Images,
   Newspaper,
   Ticket,
+  Tickets,
   Gift,
   SlidersHorizontal,
   ShieldCheck,
@@ -344,6 +345,12 @@ const navGroups = computed<NavGroup[]>(() => {
           to: '/coupons',
           icon: Ticket,
           permission: 'GET:/admin/coupons',
+        },
+        {
+          label: t('admin.couponDrawCampaigns.title'),
+          to: '/coupon-draw-campaigns',
+          icon: Tickets,
+          permission: 'GET:/admin/coupon-draw-campaigns',
         },
         {
           label: t('admin.navItems.promotions'),
