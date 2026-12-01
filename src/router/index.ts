@@ -54,6 +54,12 @@ const routes = [
         meta: { permission: 'GET:/admin/card-secrets' },
       },
       {
+        path: 'card-secret-profits',
+        name: 'card-secret-profits',
+        component: () => import('@/views/admin/CardSecretBatchProfits.vue'),
+        meta: { permission: 'GET:/admin/card-secrets/batch-profits' },
+      },
+      {
         path: 'gift-cards',
         name: 'gift-cards',
         component: () => import('@/views/admin/GiftCards.vue'),

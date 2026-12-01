@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import { Button } from '@/components/ui/button'
@@ -27,17 +27,34 @@ const batchForm = ref({
   secrets: '',
   batch_no: '',
   note: '',
+  unit_cost: '',
   deduplicate: true,
 })
 const batchSubmitting = ref(false)
 const batchError = ref('')
 const batchSuccess = ref('')
 
+const parsedBatchSecretsCount = computed(() => {
+  const lines = batchForm.value.secrets
+    .split(/\r?\n/)
+    .map((item) => item.trim())
+    .filter((item) => item)
+  if (!batchForm.value.deduplicate) return lines.length
+  return new Set(lines).size
+})
+
+const estimatedBatchTotalCost = computed(() => {
+  const unit = Number(batchForm.value.unit_cost)
+  if (!Number.isFinite(unit) || unit <= 0 || parsedBatchSecretsCount.value <= 0) return ''
+  return (unit * parsedBatchSecretsCount.value).toFixed(2)
+})
+
 // --- CSV import ---
 const importForm = ref({
   file: null as File | null,
   batch_no: '',
   note: '',
+  unit_cost: '',
   deduplicate: true,
 })
 const importSubmitting = ref(false)
@@ -48,6 +65,7 @@ const resetBatchForm = () => {
   batchForm.value.secrets = ''
   batchForm.value.batch_no = ''
   batchForm.value.note = ''
+  batchForm.value.unit_cost = ''
   batchForm.value.deduplicate = true
   batchError.value = ''
   batchSuccess.value = ''
@@ -75,12 +93,14 @@ const handleBatchCreate = async () => {
 
   batchSubmitting.value = true
   try {
+    const unitCostRaw = String(batchForm.value.unit_cost ?? '').trim()
     await adminAPI.createCardSecretBatch({
       product_id: props.productId,
       sku_id: props.skuId || undefined,
       secrets,
       batch_no: batchForm.value.batch_no.trim(),
       note: batchForm.value.note.trim(),
+      unit_cost: unitCostRaw !== '' ? unitCostRaw : undefined,
       deduplicate: batchForm.value.deduplicate,
     })
     batchSuccess.value = t('admin.cardSecrets.success.batchCreated')
@@ -105,6 +125,7 @@ const resetImportForm = () => {
   clearImportFile()
   importForm.value.batch_no = ''
   importForm.value.note = ''
+  importForm.value.unit_cost = ''
   importForm.value.deduplicate = true
   importError.value = ''
   importSuccess.value = ''
@@ -135,6 +156,10 @@ const handleImport = async () => {
     }
     formData.append('batch_no', importForm.value.batch_no.trim())
     formData.append('note', importForm.value.note.trim())
+    const importUnitCost = String(importForm.value.unit_cost ?? '').trim()
+    if (importUnitCost !== '') {
+      formData.append('unit_cost', importUnitCost)
+    }
     formData.append('deduplicate', String(importForm.value.deduplicate))
     formData.append('file', importForm.value.file)
     await adminAPI.importCardSecretCSV(formData)
@@ -159,10 +184,17 @@ const handleImport = async () => {
           <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.cardSecrets.secretsLabel') }} *</label>
           <Textarea v-model="batchForm.secrets" rows="6" :placeholder="t('admin.cardSecrets.secretsPlaceholder')" />
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.cardSecrets.batchNoLabel') }}</label>
             <Input v-model="batchForm.batch_no" placeholder="BATCH-20260203-001" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.cardSecrets.unitCostLabel') }}</label>
+            <Input v-model="batchForm.unit_cost" type="number" min="0" step="0.01" placeholder="0.00" />
+            <p v-if="estimatedBatchTotalCost" class="mt-1 text-[11px] text-muted-foreground">
+              {{ t('admin.cardSecrets.estimatedTotalCost', { count: parsedBatchSecretsCount, total: estimatedBatchTotalCost }) }}
+            </p>
           </div>
           <div>
             <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.cardSecrets.noteLabel') }}</label>
@@ -209,10 +241,14 @@ const handleImport = async () => {
           </div>
           <p class="mt-2 text-xs text-muted-foreground">{{ t('admin.cardSecrets.csvHint') }}</p>
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.cardSecrets.batchNoLabel') }}</label>
             <Input v-model="importForm.batch_no" placeholder="BATCH-20260203-002" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.cardSecrets.unitCostLabel') }}</label>
+            <Input v-model="importForm.unit_cost" type="number" min="0" step="0.01" placeholder="0.00" />
           </div>
           <div>
             <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.cardSecrets.noteLabel') }}</label>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useDebounceFn } from '@vueuse/core'
 import { adminAPI, type AdminCardSecretQueryPayload } from '@/api/admin'
@@ -20,8 +20,10 @@ import { formatDate, getLocalizedText } from '@/utils/format'
 import { confirmAction } from '@/utils/confirm'
 import { adminHref } from '@/utils/adminPath'
 import CardSecretEditModal from './components/CardSecretEditModal.vue'
+import CardSecretBatchEditModal from './components/CardSecretBatchEditModal.vue'
 
 const { t } = useI18n()
+const route = useRoute()
 const { refreshing, refreshList } = useListRefresh()
 const pageSizeOptions = [10, 20, 50, 100, 200]
 
@@ -69,6 +71,8 @@ const batchActionSuccess = ref('')
 
 const showEditModal = ref(false)
 const editingCardSecret = ref<AdminCardSecret | null>(null)
+const showBatchEditModal = ref(false)
+const editingBatch = ref<AdminCardSecretBatch | null>(null)
 
 const normalizeFilterValue = (value: string) => (value === '__all__' ? '' : value)
 
@@ -699,6 +703,17 @@ const openEditSecret = (secret: AdminCardSecret) => {
   showEditModal.value = true
 }
 
+const openEditBatch = (batch: AdminCardSecretBatch) => {
+  editingBatch.value = batch
+  showBatchEditModal.value = true
+}
+
+const batchProfitClass = (value?: string | number) => {
+  const num = Number(value ?? 0)
+  if (!Number.isFinite(num) || num === 0) return 'text-foreground'
+  return num > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-destructive'
+}
+
 const handleEditSuccess = async () => {
   await refreshAfterMutations()
 }
@@ -729,6 +744,13 @@ const batchSkuLabel = (batch: AdminCardSecretBatch) => resolveSkuLabelById(Numbe
 const secretSkuLabel = (secret: AdminCardSecret) => resolveSkuLabelById(Number(secret?.sku_id || 0))
 
 onMounted(async () => {
+  const queryProductId = Number(route.query.product_id || 0)
+  if (Number.isFinite(queryProductId) && queryProductId > 0) {
+    selectedProductValue.value = String(Math.floor(queryProductId))
+    await loadProductOptions()
+    await refreshAll()
+    return
+  }
   await loadProductOptions()
   await fetchCardSecrets(1)
 })
@@ -935,9 +957,41 @@ onMounted(async () => {
               <span class="rounded-full border border-border bg-muted/40 px-2 py-1 text-muted-foreground">
                 {{ t('admin.cardSecrets.stats.used') }} {{ batch.used_count }}
               </span>
+              <span v-if="batch.is_sold_out" class="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-emerald-700">
+                {{ t('admin.cardSecretProfits.status.soldOut') }}
+              </span>
+            </div>
+            <div class="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg border border-border/70 bg-muted/20 px-3 py-2 text-[11px] sm:grid-cols-4">
+              <div>
+                <span class="text-muted-foreground">{{ t('admin.cardSecretProfits.table.cost') }}：</span>
+                <span class="font-mono text-foreground">{{ batch.total_cost || '0.00' }}</span>
+                <span class="text-muted-foreground"> ({{ batch.unit_cost || '0.00' }}/{{ t('admin.cardSecretProfits.unit') }})</span>
+              </div>
+              <div>
+                <span class="text-muted-foreground">{{ t('admin.cardSecretProfits.overview.netRevenue') }}：</span>
+                <span class="font-mono text-foreground">{{ batch.net_revenue || '0.00' }}</span>
+              </div>
+              <div>
+                <span class="text-muted-foreground">{{ t('admin.cardSecretProfits.table.platformFee') }}({{ batch.platform_fee_rate || '1.58' }}%)：</span>
+                <span class="font-mono text-foreground">{{ batch.platform_fee_amount || '0.00' }}</span>
+              </div>
+              <div>
+                <span class="text-muted-foreground">{{ t('admin.cardSecretProfits.table.realProfit') }}：</span>
+                <span class="font-mono font-semibold" :class="batchProfitClass(batch.real_profit)">
+                  {{ batch.real_profit || '0.00' }} {{ batch.currency || '' }}
+                </span>
+              </div>
             </div>
             <p v-if="batch.note" class="mt-3 line-clamp-2 text-xs text-muted-foreground">{{ batch.note }}</p>
-            <p class="mt-3 text-[11px] text-muted-foreground">{{ formatDate(batch.created_at) }}</p>
+            <div class="mt-3 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+              <span>{{ formatDate(batch.created_at) }}</span>
+              <span
+                class="cursor-pointer font-medium text-primary underline-offset-4 hover:underline"
+                @click.stop="openEditBatch(batch)"
+              >
+                {{ t('admin.cardSecretProfits.actions.editCost') }}
+              </span>
+            </div>
           </button>
         </div>
       </div>
@@ -1179,6 +1233,12 @@ onMounted(async () => {
       v-model="showEditModal"
       :card-secret="editingCardSecret"
       @success="handleEditSuccess"
+    />
+
+    <CardSecretBatchEditModal
+      v-model="showBatchEditModal"
+      :batch="editingBatch"
+      @saved="handleEditSuccess"
     />
   </div>
 </template>

@@ -455,7 +455,7 @@ export const adminAPI = {
   deleteMemberLevelPrice: (id: number) => api.delete(`/admin/member-level-prices/${id}`),
   setUserMemberLevel: (userId: number, memberLevelId: number) => api.put(`/admin/users/${userId}/member-level`, { member_level_id: memberLevelId }),
   backfillMemberLevels: () => api.post('/admin/member-levels/backfill'),
-  createCardSecretBatch: (data: { product_id: number; sku_id?: number; name?: string; secrets: string[]; batch_no?: string; note?: string; deduplicate?: boolean }) => api.post('/admin/card-secrets/batch', data),
+  createCardSecretBatch: (data: { product_id: number; sku_id?: number; name?: string; secrets: string[]; batch_no?: string; note?: string; unit_cost?: string | number; deduplicate?: boolean }) => api.post('/admin/card-secrets/batch', data),
   importCardSecretCSV: (formData: FormData) =>
     api.post('/admin/card-secrets/import', formData),
   getCardSecrets: (params?: Record<string, unknown>) => api.get('/admin/card-secrets', { params }),
@@ -470,6 +470,14 @@ export const adminAPI = {
     api.post('/admin/card-secrets/export-available', data, { blob: true }),
   getCardSecretStats: (params?: Record<string, unknown>) => api.get('/admin/card-secrets/stats', { params }),
   getCardSecretBatches: (params?: Record<string, unknown>) => api.get('/admin/card-secrets/batches', { params }),
+  updateCardSecretBatch: (id: number, data: { unit_cost?: string | number; note?: string }) =>
+    api.put(`/admin/card-secrets/batches/${id}`, data),
+  getCardSecretBatchProfits: (params?: Record<string, unknown>) =>
+    api.get('/admin/card-secrets/batch-profits', { params }),
+  getCardSecretBatchProfitSettings: () =>
+    api.get('/admin/card-secrets/batch-profit-settings'),
+  updateCardSecretBatchProfitSettings: (data: { platform_fee_rate: string | number }) =>
+    api.put('/admin/card-secrets/batch-profit-settings', data),
   getCardSecretTemplate: () => api.get('/admin/card-secrets/template'),
   // Site Connections
   getSiteConnections: (params?: Record<string, unknown>) => api.get('/admin/site-connections', { params }),

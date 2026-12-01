@@ -65,12 +65,14 @@ const notificationData = reactive({
     order_paid_success: true,
     manual_fulfillment_pending: true,
     exception_alert: true,
+    card_secret_batch_sold_out: true,
   },
   templates: {
     wallet_recharge_success: createNotificationSceneTemplate(),
     order_paid_success: createNotificationSceneTemplate(),
     manual_fulfillment_pending: createNotificationSceneTemplate(),
     exception_alert: createNotificationSceneTemplate(),
+    card_secret_batch_sold_out: createNotificationSceneTemplate(),
   },
 })
 
@@ -146,6 +148,7 @@ const testScenes = computed(() => [
   { value: 'order_paid_success', label: t('admin.settings.notification.scenes.orderPaidSuccess') },
   { value: 'manual_fulfillment_pending', label: t('admin.settings.notification.scenes.manualFulfillmentPending') },
   { value: 'exception_alert', label: t('admin.settings.notification.scenes.exceptionAlert') },
+  { value: 'card_secret_batch_sold_out', label: t('admin.settings.notification.scenes.cardSecretBatchSoldOut') },
 ])
 
 const syncTestTarget = (force = false) => {
@@ -184,12 +187,14 @@ const fetchSettings = async () => {
     notificationData.scenes.order_paid_success = !!notifScenes?.order_paid_success
     notificationData.scenes.manual_fulfillment_pending = !!notifScenes?.manual_fulfillment_pending
     notificationData.scenes.exception_alert = !!notifScenes?.exception_alert
+    notificationData.scenes.card_secret_batch_sold_out = notifScenes?.card_secret_batch_sold_out === undefined ? true : !!notifScenes?.card_secret_batch_sold_out
 
     const notifTemplates = notification.templates as Record<string, unknown> | undefined
     notificationData.templates.wallet_recharge_success = normalizeNotificationSceneTemplate(notifTemplates?.wallet_recharge_success)
     notificationData.templates.order_paid_success = normalizeNotificationSceneTemplate(notifTemplates?.order_paid_success)
     notificationData.templates.manual_fulfillment_pending = normalizeNotificationSceneTemplate(notifTemplates?.manual_fulfillment_pending)
     notificationData.templates.exception_alert = normalizeNotificationSceneTemplate(notifTemplates?.exception_alert)
+    notificationData.templates.card_secret_batch_sold_out = normalizeNotificationSceneTemplate(notifTemplates?.card_secret_batch_sold_out)
     syncTestTarget(true)
   } catch (err: any) {
     notifyError(err?.response?.data?.message || t('admin.settings.alerts.loadFailed'))
@@ -258,6 +263,7 @@ const notificationSceneLabel = (value: string) => {
     order_paid_success: 'admin.settings.notification.scenes.orderPaidSuccess',
     manual_fulfillment_pending: 'admin.settings.notification.scenes.manualFulfillmentPending',
     exception_alert: 'admin.settings.notification.scenes.exceptionAlert',
+    card_secret_batch_sold_out: 'admin.settings.notification.scenes.cardSecretBatchSoldOut',
   }
   const key = keyMap[value]
   if (!key) return value || '-'

@@ -42,12 +42,14 @@ interface NotificationData {
     order_paid_success: boolean
     manual_fulfillment_pending: boolean
     exception_alert: boolean
+    card_secret_batch_sold_out: boolean
   }
   templates: {
     wallet_recharge_success: NotificationSceneTemplate
     order_paid_success: NotificationSceneTemplate
     manual_fulfillment_pending: NotificationSceneTemplate
     exception_alert: NotificationSceneTemplate
+    card_secret_batch_sold_out: NotificationSceneTemplate
   }
 }
 
@@ -105,12 +107,14 @@ const form = reactive({
     order_paid_success: true,
     manual_fulfillment_pending: true,
     exception_alert: true,
+    card_secret_batch_sold_out: true,
   },
   templates: {
     wallet_recharge_success: createNotificationSceneTemplate(),
     order_paid_success: createNotificationSceneTemplate(),
     manual_fulfillment_pending: createNotificationSceneTemplate(),
     exception_alert: createNotificationSceneTemplate(),
+    card_secret_batch_sold_out: createNotificationSceneTemplate(),
   },
 })
 
@@ -130,6 +134,7 @@ const syncFromProps = () => {
   form.templates.order_paid_success = deepCloneTemplate(props.data.templates.order_paid_success)
   form.templates.manual_fulfillment_pending = deepCloneTemplate(props.data.templates.manual_fulfillment_pending)
   form.templates.exception_alert = deepCloneTemplate(props.data.templates.exception_alert)
+  form.templates.card_secret_batch_sold_out = deepCloneTemplate(props.data.templates.card_secret_batch_sold_out)
 }
 
 syncFromProps()
@@ -265,6 +270,7 @@ const save = async () => {
         order_paid_success: form.scenes.order_paid_success,
         manual_fulfillment_pending: form.scenes.manual_fulfillment_pending,
         exception_alert: form.scenes.exception_alert,
+        card_secret_batch_sold_out: form.scenes.card_secret_batch_sold_out,
       },
       templates: form.templates,
     }
@@ -444,6 +450,10 @@ defineExpose({ save, submitting })
               <Switch v-model="form.scenes.exception_alert" />
               <Label class="text-sm">{{ t('admin.settings.notification.scenes.exceptionAlert') }}</Label>
             </div>
+            <div class="flex items-center gap-2 text-sm">
+              <Switch v-model="form.scenes.card_secret_batch_sold_out" />
+              <Label class="text-sm">{{ t('admin.settings.notification.scenes.cardSecretBatchSoldOut') }}</Label>
+            </div>
           </div>
           <p class="mt-3 text-xs text-muted-foreground">{{ t('admin.settings.notification.scenes.exceptionThresholdHint') }}</p>
         </div>
@@ -485,6 +495,15 @@ defineExpose({ save, submitting })
                 <Textarea v-model="form.templates.exception_alert[currentLang].body" rows="4" :placeholder="t('admin.settings.notification.templates.bodyPlaceholder')" />
               </div>
               <p class="mt-2 text-xs text-muted-foreground">{{ t('admin.settings.notification.templates.variableHint') }}</p>
+            </div>
+
+            <div class="rounded-lg border border-border bg-muted/10 p-4">
+              <h4 class="text-sm font-medium">{{ t('admin.settings.notification.scenes.cardSecretBatchSoldOut') }}</h4>
+              <div class="mt-3 space-y-2">
+                <Input v-model="form.templates.card_secret_batch_sold_out[currentLang].title" :placeholder="t('admin.settings.notification.templates.titlePlaceholder')" />
+                <Textarea v-model="form.templates.card_secret_batch_sold_out[currentLang].body" rows="6" :placeholder="t('admin.settings.notification.templates.bodyPlaceholder')" />
+              </div>
+              <p class="mt-2 text-xs text-muted-foreground">{{ t('admin.settings.notification.templates.batchSoldOutVariableHint') }}</p>
             </div>
           </div>
         </div>

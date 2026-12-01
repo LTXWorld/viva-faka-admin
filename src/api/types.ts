@@ -199,16 +199,58 @@ export interface AdminUserOAuthIdentity {
 export interface AdminCardSecretBatch {
   id: number
   product_id: number
+  product_title?: LocalizedText
   sku_id: number
+  sku_code?: string
+  sku_spec_values?: Record<string, string>
   name: string
   batch_no?: string
   source?: string
   note?: string
   total_count: number
+  batch_total_count?: number
   available_count: number
   reserved_count: number
   used_count: number
+  sold_order_count?: number
+  sold_card_count?: number
+  unit_cost?: string
+  total_cost?: string
+  gross_amount?: string
+  discount_amount?: string
+  paid_amount?: string
+  refunded_amount?: string
+  net_revenue?: string
+  platform_fee_rate?: string
+  platform_fee_amount?: string
+  real_profit?: string
+  profit_margin?: string
+  currency?: string
+  is_sold_out?: boolean
+  sold_out_notified_at?: string | null
   created_at: string
+}
+
+export interface AdminCardSecretBatchProfitOverview {
+  total_batches: number
+  sold_out_batches: number
+  total_cards: number
+  sold_cards: number
+  available_cards: number
+  total_cost: string
+  gross_amount: string
+  discount_amount: string
+  paid_amount: string
+  refunded_amount: string
+  net_revenue: string
+  platform_fee_rate: string
+  platform_fee_amount: string
+  real_profit: string
+  currency: string
+}
+
+export interface AdminCardSecretBatchProfitSetting {
+  platform_fee_rate: string
 }
 
 export interface AdminCardSecret {

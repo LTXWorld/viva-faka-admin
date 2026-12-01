@@ -221,6 +221,12 @@ const navGroups = computed<NavGroup[]>(() => {
           icon: Download,
           permission: 'GET:/admin/card-secrets',
         },
+        {
+          label: t('admin.navItems.cardSecretBatchProfits'),
+          to: '/card-secret-profits',
+          icon: Wallet,
+          permission: 'GET:/admin/card-secrets/batch-profits',
+        },
       ],
     },
     {
