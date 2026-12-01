@@ -1,0 +1,26 @@
+src/api/admin.ts
+  h_b3aa7b09bfcb9f 207,230
+src/api/types.ts
+  h_b3aa7b09bfcb9f 217-218,241,248,268
+src/i18n/index.ts
+  h_b3aa7b09bfcb9f 1768-1773,1913,1939,5412-5417,5557,5583,9056-9061,9201,9227
+src/views/admin/CardSecretBatchProfits.vue
+  h_b3aa7b09bfcb9f 34,41,261,376-378
+src/views/admin/CardSecretExports.vue
+  h_b3aa7b09bfcb9f 31,319,327,502-515
+src/views/admin/CardSecrets.vue
+  h_b3aa7b09bfcb9f 68,603,607-608,613,965-967,1093-1102,1213-1222
+src/views/admin/components/CardSecretEditModal.vue
+  h_b3aa7b09bfcb9f 2,8,31-35,45-48,68,71-76,116-126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "21edbde8e019144c0a2a022f301d93c0ca211096",
+  "prompts": {},
+  "humans": {
+    "h_b3aa7b09bfcb9f": {
+      "author": "lutao <lutao@xunlei.com>"
+    }
+  }
+}
