@@ -1,0 +1,34 @@
+src/api/admin.ts
+  h_b3aa7b09bfcb9f 458,473-480
+src/api/types.ts
+  h_b3aa7b09bfcb9f 202,204-205,211,215-230,234-255
+src/i18n/index.ts
+  h_b3aa7b09bfcb9f 620,1766-1767,1895-1958,3084,3092,4256,5402-5403,5531-5594,6720,6728,7892,9038-9039,9167-9230,10356,10364
+src/layouts/AdminLayout.vue
+  h_b3aa7b09bfcb9f 224-229
+src/router/index.ts
+  h_b3aa7b09bfcb9f 56-61
+src/views/admin/CardSecretBatchProfits.vue
+  h_b3aa7b09bfcb9f 1-435
+src/views/admin/CardSecrets.vue
+  h_b3aa7b09bfcb9f 3,23,26,74-75,706-716,747-753,960-983,986-994,1237-1242
+src/views/admin/Notifications.vue
+  h_b3aa7b09bfcb9f 68,75,151,190,197,266
+src/views/admin/components/CardSecretBatchCreateModal.vue
+  h_b3aa7b09bfcb9f 2,30,37-51,57,68,96,103,128,159-162,187,192-198,244,249-252
+src/views/admin/components/CardSecretBatchEditModal.vue
+  h_b3aa7b09bfcb9f 1-111
+src/views/admin/components/SettingsNotificationTab.vue
+  h_b3aa7b09bfcb9f 45,52,110,117,137,273,453-456,499-507
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "66e6cddbd97c50a7521b46de686ac1411ad31c8a",
+  "prompts": {},
+  "humans": {
+    "h_b3aa7b09bfcb9f": {
+      "author": "lutao <lutao@xunlei.com>"
+    }
+  }
+}
