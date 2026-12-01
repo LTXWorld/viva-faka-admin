@@ -204,6 +204,7 @@ export interface AdminBatchCardSecretStatusPayload {
   batch_id?: number
   filter?: AdminCardSecretQueryPayload
   status: 'available' | 'reserved' | 'used'
+  offline_sale_amount?: string | number
 }
 
 export interface AdminBatchCardSecretDeletePayload {
@@ -226,6 +227,7 @@ export interface AdminExportAvailableCardSecretsPayload {
   limit: number
   format: 'txt' | 'csv'
   delete_after_export?: boolean
+  offline_sale_amount?: string | number
 }
 
 export interface AdminCardSecretQueryPayload {

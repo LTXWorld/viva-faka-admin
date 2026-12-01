@@ -214,6 +214,8 @@ export interface AdminCardSecretBatch {
   used_count: number
   sold_order_count?: number
   sold_card_count?: number
+  offline_sold_count?: number
+  offline_revenue?: string
   unit_cost?: string
   total_cost?: string
   gross_amount?: string
@@ -236,12 +238,14 @@ export interface AdminCardSecretBatchProfitOverview {
   sold_out_batches: number
   total_cards: number
   sold_cards: number
+  offline_sold_cards: number
   available_cards: number
   total_cost: string
   gross_amount: string
   discount_amount: string
   paid_amount: string
   refunded_amount: string
+  offline_revenue: string
   net_revenue: string
   platform_fee_rate: string
   platform_fee_amount: string
@@ -261,6 +265,7 @@ export interface AdminCardSecret {
   secret: string
   status: string
   order_id?: number
+  offline_sale_amount?: string | null
   reserved_at?: string
   used_at?: string
   created_at: string

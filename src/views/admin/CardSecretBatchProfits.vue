@@ -31,12 +31,14 @@ const overview = ref<AdminCardSecretBatchProfitOverview>({
   sold_out_batches: 0,
   total_cards: 0,
   sold_cards: 0,
+  offline_sold_cards: 0,
   available_cards: 0,
   total_cost: '0.00',
   gross_amount: '0.00',
   discount_amount: '0.00',
   paid_amount: '0.00',
   refunded_amount: '0.00',
+  offline_revenue: '0.00',
   net_revenue: '0.00',
   platform_fee_rate: '1.58',
   platform_fee_amount: '0.00',
@@ -256,7 +258,7 @@ onMounted(async () => {
         <p class="text-xs text-muted-foreground">{{ t('admin.cardSecretProfits.overview.netRevenue') }}</p>
         <p class="mt-2 font-mono text-xl font-semibold text-foreground">{{ formatAmount(overview.net_revenue) }}</p>
         <p class="mt-1 text-xs text-muted-foreground">
-          {{ t('admin.cardSecretProfits.overview.refunded', { amount: overview.refunded_amount }) }}
+          {{ t('admin.cardSecretProfits.overview.offlineSummary', { count: overview.offline_sold_cards, amount: overview.offline_revenue }) }}
         </p>
       </div>
       <div class="rounded-xl border border-border bg-card p-4">
@@ -371,6 +373,9 @@ onMounted(async () => {
               </TableCell>
               <TableCell class="text-right font-mono text-xs">
                 <div class="font-medium text-foreground">{{ formatAmount(batch.net_revenue, batch.currency) }}</div>
+                <div v-if="Number(batch.offline_sold_count || 0) > 0" class="text-sky-600 dark:text-sky-400">
+                  {{ t('admin.cardSecretProfits.table.offlineShort', { count: batch.offline_sold_count, amount: batch.offline_revenue || '0.00' }) }}
+                </div>
                 <div class="text-muted-foreground">
                   {{ t('admin.cardSecretProfits.table.discountRefundShort', { discount: batch.discount_amount || '0.00', refund: batch.refunded_amount || '0.00' }) }}
                 </div>

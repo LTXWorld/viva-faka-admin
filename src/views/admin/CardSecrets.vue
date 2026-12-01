@@ -65,6 +65,7 @@ const currentBatchFilter = ref<AdminCardSecretBatch | null>(null)
 const selectedSecretIds = ref<number[]>([])
 const operationScope = ref<'selected' | 'filtered'>('selected')
 const batchStatusTarget = ref<'available' | 'reserved' | 'used'>('available')
+const batchOfflineSaleAmount = ref('')
 const batchActionLoading = ref(false)
 const batchActionError = ref('')
 const batchActionSuccess = ref('')
@@ -599,13 +600,17 @@ const applyBatchStatus = async () => {
 
   batchActionLoading.value = true
   try {
+    const rawOffline = String(batchOfflineSaleAmount.value ?? '').trim()
     const response = await adminAPI.batchUpdateCardSecretStatus({
       ...payload,
       status: batchStatusTarget.value,
+      offline_sale_amount:
+        batchStatusTarget.value === 'used' && rawOffline !== '' ? rawOffline : undefined,
     })
     const fallbackCount = currentScopeCount.value
     const affected = Number(response?.data?.data?.affected || fallbackCount)
     batchActionSuccess.value = t('admin.cardSecrets.success.batchStatusUpdated', { count: affected })
+    batchOfflineSaleAmount.value = ''
     await refreshAfterMutations()
   } catch (error: any) {
     batchActionError.value = error?.message || t('admin.cardSecrets.errors.batchStatusFailed')
@@ -957,6 +962,9 @@ onMounted(async () => {
               <span class="rounded-full border border-border bg-muted/40 px-2 py-1 text-muted-foreground">
                 {{ t('admin.cardSecrets.stats.used') }} {{ batch.used_count }}
               </span>
+              <span v-if="Number(batch.offline_sold_count || 0) > 0" class="rounded-full border border-sky-200 bg-sky-50 px-2 py-1 text-sky-700">
+                {{ t('admin.cardSecretProfits.table.offlineShort', { count: batch.offline_sold_count, amount: batch.offline_revenue || '0.00' }) }}
+              </span>
               <span v-if="batch.is_sold_out" class="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-emerald-700">
                 {{ t('admin.cardSecretProfits.status.soldOut') }}
               </span>
@@ -1082,6 +1090,16 @@ onMounted(async () => {
                   </SelectContent>
                 </Select>
 
+                <Input
+                  v-if="batchStatusTarget === 'used'"
+                  v-model="batchOfflineSaleAmount"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  class="h-9 w-44 text-xs"
+                  :placeholder="t('admin.cardSecrets.offlineSaleAmountShortPlaceholder')"
+                />
+
                 <div class="flex flex-wrap gap-2">
                   <Button size="sm" variant="outline" :disabled="batchActionLoading || !hasActionableScope" @click="applyBatchStatus">
                     {{ t('admin.cardSecrets.batch.applyStatus') }}
@@ -1192,6 +1210,16 @@ onMounted(async () => {
                     >
                       #{{ secret.order_id }}
                     </a>
+                    <span
+                      v-else-if="secret.status === 'used'"
+                      class="inline-flex w-fit rounded bg-sky-50 px-1.5 py-0.5 text-[11px] text-sky-700 border border-sky-200"
+                    >
+                      {{
+                        secret.offline_sale_amount !== undefined && secret.offline_sale_amount !== null
+                          ? t('admin.cardSecrets.offlineSaleTagAmount', { amount: secret.offline_sale_amount })
+                          : t('admin.cardSecrets.offlineSaleTagDefault')
+                      }}
+                    </span>
                     <span v-else class="text-muted-foreground">-</span>
                     <span v-if="secret.status === 'used'" class="text-[11px] text-muted-foreground">
                       {{ t('admin.cardSecrets.listTable.usedOrderHint') }}

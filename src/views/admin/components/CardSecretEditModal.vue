@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import type { AdminCardSecret } from '@/api/types'
 import IdCell from '@/components/IdCell.vue'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogScrollContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -27,6 +28,11 @@ const editForm = reactive({
   id: 0,
   secret: '',
   status: 'available',
+  offline_sale_amount: '',
+})
+
+const canEditOfflineSaleAmount = computed(() => {
+  return editForm.status === 'used' && !props.cardSecret?.order_id
 })
 
 watch(
@@ -36,6 +42,10 @@ watch(
       editForm.id = secret.id
       editForm.secret = secret.secret || ''
       editForm.status = secret.status || 'available'
+      editForm.offline_sale_amount =
+        secret.offline_sale_amount !== undefined && secret.offline_sale_amount !== null
+          ? String(secret.offline_sale_amount)
+          : ''
       editError.value = ''
     }
   },
@@ -55,10 +65,15 @@ const submitEdit = async () => {
   editSubmitting.value = true
   editError.value = ''
   try {
-    await adminAPI.updateCardSecret(editForm.id, {
+    const payload: Partial<AdminCardSecret> = {
       secret: editForm.secret,
       status: editForm.status,
-    })
+    }
+    if (canEditOfflineSaleAmount.value) {
+      const raw = String(editForm.offline_sale_amount ?? '').trim()
+      payload.offline_sale_amount = raw === '' ? null : raw
+    }
+    await adminAPI.updateCardSecret(editForm.id, payload)
     closeModal()
     emit('success')
   } catch (error: any) {
@@ -97,6 +112,17 @@ const submitEdit = async () => {
               <SelectItem value="used">{{ t('admin.cardSecrets.status.used') }}</SelectItem>
             </SelectContent>
           </Select>
+        </div>
+        <div v-if="canEditOfflineSaleAmount">
+          <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.cardSecrets.offlineSaleAmountLabel') }}</label>
+          <Input
+            v-model="editForm.offline_sale_amount"
+            type="number"
+            min="0"
+            step="0.01"
+            :placeholder="t('admin.cardSecrets.offlineSaleAmountPlaceholder')"
+          />
+          <p class="mt-1 text-xs text-muted-foreground">{{ t('admin.cardSecrets.offlineSaleAmountHint') }}</p>
         </div>
         <div v-if="editError" class="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
           {{ editError }}

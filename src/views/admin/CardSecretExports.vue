@@ -28,6 +28,7 @@ const availableCount = ref(0)
 const exportCount = ref(1)
 const exportFormat = ref<'txt' | 'csv'>('txt')
 const deleteAfterExport = ref(false)
+const offlineSaleAmount = ref('')
 const exporting = ref(false)
 const successMessage = ref('')
 const errorMessage = ref('')
@@ -315,6 +316,7 @@ const submitExport = async () => {
 
   exporting.value = true
   try {
+    const rawOffline = String(offlineSaleAmount.value ?? '').trim()
     const response = await adminAPI.exportAvailableCardSecrets({
       product_id: currentProductId.value,
       sku_id: currentSkuId.value || undefined,
@@ -322,6 +324,7 @@ const submitExport = async () => {
       limit: exportCount.value,
       format: exportFormat.value,
       delete_after_export: deleteAfterExport.value,
+      offline_sale_amount: !deleteAfterExport.value && rawOffline !== '' ? rawOffline : undefined,
     })
     downloadExportFile(response, exportFormat.value)
     successMessage.value = deleteAfterExport.value
@@ -494,6 +497,20 @@ onMounted(async () => {
               </SelectContent>
             </Select>
           </div>
+        </div>
+
+        <div v-if="!deleteAfterExport">
+          <label class="mb-1.5 block text-xs font-medium text-muted-foreground">
+            {{ t('admin.cardSecrets.offlineSaleAmountLabel') }}
+          </label>
+          <Input
+            v-model="offlineSaleAmount"
+            type="number"
+            min="0"
+            step="0.01"
+            :placeholder="t('admin.cardSecrets.offlineSaleAmountPlaceholder')"
+          />
+          <p class="mt-1 text-xs text-muted-foreground">{{ t('admin.cardSecrets.offlineSaleAmountHint') }}</p>
         </div>
 
         <div class="flex items-start gap-3 rounded-lg border border-destructive/20 bg-destructive/5 p-3">
