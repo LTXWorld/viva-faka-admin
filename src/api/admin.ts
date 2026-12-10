@@ -4,6 +4,7 @@ import type {
   AdminProduct,
   AdminFulfillment,
   AdminCardSecret,
+  AdminCardSecretBatchProfitSettingPayload,
   AdminCoupon,
   AdminCouponDrawCampaignInput,
   AdminMemberLevel,
@@ -474,11 +475,13 @@ export const adminAPI = {
   getCardSecretBatches: (params?: Record<string, unknown>) => api.get('/admin/card-secrets/batches', { params }),
   updateCardSecretBatch: (id: number, data: { unit_cost?: string | number; note?: string }) =>
     api.put(`/admin/card-secrets/batches/${id}`, data),
+  syncCardSecretBatchToVault: (id: number) =>
+    api.post(`/admin/card-secrets/batches/${id}/sync-vault`),
   getCardSecretBatchProfits: (params?: Record<string, unknown>) =>
     api.get('/admin/card-secrets/batch-profits', { params }),
   getCardSecretBatchProfitSettings: () =>
     api.get('/admin/card-secrets/batch-profit-settings'),
-  updateCardSecretBatchProfitSettings: (data: { platform_fee_rate: string | number }) =>
+  updateCardSecretBatchProfitSettings: (data: AdminCardSecretBatchProfitSettingPayload) =>
     api.put('/admin/card-secrets/batch-profit-settings', data),
   getCardSecretTemplate: () => api.get('/admin/card-secrets/template'),
   // Site Connections

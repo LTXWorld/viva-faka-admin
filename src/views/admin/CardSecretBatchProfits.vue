@@ -9,8 +9,10 @@ import type {
   AdminProduct,
 } from '@/api/types'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 import ListPagination from '@/components/ListPagination.vue'
@@ -23,6 +25,18 @@ const { t } = useI18n()
 const loading = ref(false)
 const feeSaving = ref(false)
 const feeRateInput = ref('1.58')
+
+const vaultModalOpen = ref(false)
+const vaultSaving = ref(false)
+const syncingBatchId = ref<number | null>(null)
+const vaultForm = reactive({
+  enabled: false,
+  endpointUrl: 'https://vault.bfsmlt.com/api/integrations/viva/batch-profit',
+  apiToken: '',
+  hasApiToken: false,
+  subCategory: 'Viva小铺',
+  account: '微信支付',
+})
 
 const productOptions = ref<AdminProduct[]>([])
 const batches = ref<AdminCardSecretBatch[]>([])
@@ -110,12 +124,92 @@ const loadProducts = async () => {
 const loadFeeSetting = async () => {
   try {
     const res = await adminAPI.getCardSecretBatchProfitSettings()
-    const rate = res.data?.data?.platform_fee_rate
+    const data = res.data?.data || {}
+    const rate = data.platform_fee_rate
     if (rate !== undefined && rate !== null && String(rate).trim() !== '') {
       feeRateInput.value = String(rate)
     }
+    vaultForm.enabled = Boolean(data.vault_sync_enabled)
+    if (data.vault_endpoint_url) {
+      vaultForm.endpointUrl = String(data.vault_endpoint_url)
+    }
+    vaultForm.hasApiToken = Boolean(data.has_vault_api_token)
+    vaultForm.apiToken = ''
+    if (data.vault_sub_category) {
+      vaultForm.subCategory = String(data.vault_sub_category)
+    }
+    if (data.vault_account) {
+      vaultForm.account = String(data.vault_account)
+    }
   } catch {
-    // fallback 1.58
+    // fallback defaults
+  }
+}
+
+const saveVaultSetting = async () => {
+  vaultSaving.value = true
+  try {
+    const payload: Record<string, unknown> = {
+      vault_sync_enabled: vaultForm.enabled,
+      vault_endpoint_url: vaultForm.endpointUrl.trim(),
+      vault_sub_category: vaultForm.subCategory.trim(),
+      vault_account: vaultForm.account.trim(),
+    }
+    if (vaultForm.apiToken.trim()) {
+      payload.vault_api_token = vaultForm.apiToken.trim()
+    }
+    const res = await adminAPI.updateCardSecretBatchProfitSettings(payload)
+    const data = res.data?.data || {}
+    vaultForm.enabled = Boolean(data.vault_sync_enabled)
+    vaultForm.endpointUrl = String(data.vault_endpoint_url || vaultForm.endpointUrl)
+    vaultForm.hasApiToken = Boolean(data.has_vault_api_token)
+    vaultForm.apiToken = ''
+    vaultForm.subCategory = String(data.vault_sub_category || 'Viva小铺')
+    vaultForm.account = String(data.vault_account || '微信支付')
+    vaultModalOpen.value = false
+    notifySuccess('小金库同步配置已保存')
+  } catch (err: any) {
+    notifyError(err?.response?.data?.message || err?.message || '保存小金库同步配置失败')
+  } finally {
+    vaultSaving.value = false
+  }
+}
+
+const isVaultAmountChanged = (batch: AdminCardSecretBatch) => {
+  if (!batch.vault_synced_at || batch.vault_synced_amount === undefined || batch.vault_synced_amount === null) {
+    return false
+  }
+  const synced = Number(batch.vault_synced_amount)
+  const current = Number(batch.real_profit ?? 0)
+  return Number.isFinite(synced) && Number.isFinite(current) && Math.abs(synced - current) >= 0.005
+}
+
+const syncBatchToVault = async (batch: AdminCardSecretBatch) => {
+  if (syncingBatchId.value !== null) return
+  syncingBatchId.value = batch.id
+  try {
+    const res = await adminAPI.syncCardSecretBatchToVault(batch.id)
+    const result = res.data?.data
+    if (result?.summary) {
+      const idx = batches.value.findIndex((item) => item.id === batch.id)
+      if (idx >= 0) {
+        batches.value[idx] = result.summary
+      }
+    } else {
+      await fetchProfits(pagination.value.page)
+    }
+    if (result?.action === 'skipped') {
+      notifyError(result.reason || '当前批次真实净利润 ≤ 0，未入账')
+    } else if (result?.action === 'updated') {
+      notifySuccess(`已更新小金库副业记录（¥${result.amount}）`)
+    } else {
+      notifySuccess(`已同步到小金库副业（¥${result?.amount ?? batch.real_profit}）`)
+    }
+  } catch (err: any) {
+    notifyError(err?.response?.data?.message || err?.message || '同步到小金库失败')
+    await fetchProfits(pagination.value.page)
+  } finally {
+    syncingBatchId.value = null
   }
 }
 
@@ -219,22 +313,34 @@ onMounted(async () => {
         <h1 class="text-2xl font-semibold">{{ t('admin.cardSecretProfits.title') }}</h1>
         <p class="mt-1 text-sm text-muted-foreground">{{ t('admin.cardSecretProfits.subtitle') }}</p>
       </div>
-      <div class="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2">
-        <span class="text-xs font-medium text-muted-foreground">{{ t('admin.cardSecretProfits.feeRateLabel') }}</span>
-        <div class="flex items-center gap-1">
-          <Input
-            v-model="feeRateInput"
-            type="number"
-            min="0"
-            max="100"
-            step="0.01"
-            class="h-8 w-24 text-right font-mono text-sm"
+      <div class="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" class="h-10 gap-2 rounded-xl" @click="vaultModalOpen = true">
+          <span
+            class="h-2 w-2 rounded-full"
+            :class="vaultForm.enabled && vaultForm.hasApiToken ? 'bg-emerald-500' : vaultForm.hasApiToken ? 'bg-amber-500' : 'bg-muted-foreground/40'"
           />
-          <span class="text-xs text-muted-foreground">%</span>
-        </div>
-        <Button size="sm" :disabled="feeSaving" @click="saveFeeSetting">
-          {{ feeSaving ? t('admin.common.saving') : t('admin.common.save') }}
+          <span>小金库同步</span>
+          <span class="text-xs text-muted-foreground">
+            {{ vaultForm.enabled && vaultForm.hasApiToken ? '自动已开' : vaultForm.hasApiToken ? '仅手动' : '未配置' }}
+          </span>
         </Button>
+        <div class="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2">
+          <span class="text-xs font-medium text-muted-foreground">{{ t('admin.cardSecretProfits.feeRateLabel') }}</span>
+          <div class="flex items-center gap-1">
+            <Input
+              v-model="feeRateInput"
+              type="number"
+              min="0"
+              max="100"
+              step="0.01"
+              class="h-8 w-24 text-right font-mono text-sm"
+            />
+            <span class="text-xs text-muted-foreground">%</span>
+          </div>
+          <Button size="sm" :disabled="feeSaving" @click="saveFeeSetting">
+            {{ feeSaving ? t('admin.common.saving') : t('admin.common.save') }}
+          </Button>
+        </div>
       </div>
     </div>
 
@@ -401,10 +507,45 @@ onMounted(async () => {
                   <span v-if="batch.sold_out_notified_at" class="text-[11px] text-muted-foreground">
                     {{ t('admin.cardSecretProfits.status.notified') }}
                   </span>
+                  <span
+                    v-if="batch.vault_synced_at && isVaultAmountChanged(batch)"
+                    class="inline-flex w-fit rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700"
+                    :title="`上次同步时间：${formatDate(batch.vault_synced_at)}`"
+                  >
+                    小金库待更新（已记 ¥{{ batch.vault_synced_amount }}）
+                  </span>
+                  <span
+                    v-else-if="batch.vault_synced_at"
+                    class="inline-flex w-fit rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700"
+                    :title="`上次同步时间：${formatDate(batch.vault_synced_at)}`"
+                  >
+                    已入小金库 ¥{{ batch.vault_synced_amount ?? batch.real_profit }}
+                  </span>
+                  <span
+                    v-if="batch.vault_sync_error"
+                    class="inline-flex w-fit max-w-[160px] truncate rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive"
+                    :title="batch.vault_sync_error"
+                  >
+                    同步失败
+                  </span>
                 </div>
               </TableCell>
               <TableCell class="text-right">
                 <div class="flex justify-end gap-2">
+                  <Button
+                    size="sm"
+                    :variant="batch.vault_synced_at && !isVaultAmountChanged(batch) ? 'ghost' : 'secondary'"
+                    :disabled="syncingBatchId === batch.id"
+                    @click="syncBatchToVault(batch)"
+                  >
+                    {{
+                      syncingBatchId === batch.id
+                        ? '同步中...'
+                        : batch.vault_synced_at
+                          ? '更新小金库'
+                          : '同步小金库'
+                    }}
+                  </Button>
                   <Button size="sm" variant="outline" @click="openEditBatch(batch)">
                     {{ t('admin.cardSecretProfits.actions.editCost') }}
                   </Button>
@@ -436,5 +577,59 @@ onMounted(async () => {
       :batch="editingBatch"
       @saved="handleBatchSaved"
     />
+
+    <Dialog v-model:open="vaultModalOpen">
+      <DialogContent class="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>小金库副业同步设置</DialogTitle>
+        </DialogHeader>
+        <div class="space-y-4 py-2">
+          <div class="flex items-center justify-between rounded-lg border border-border p-3">
+            <div>
+              <p class="text-sm font-medium text-foreground">批次售罄自动同步</p>
+              <p class="text-xs text-muted-foreground">
+                新售罄且真实净利润大于 0 的批次自动记入小金库「副业」；历史批次仅手动同步。
+              </p>
+            </div>
+            <Switch :model-value="vaultForm.enabled" @update:model-value="vaultForm.enabled = Boolean($event)" />
+          </div>
+
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium text-muted-foreground">同步接口地址（Endpoint URL）</label>
+            <Input v-model="vaultForm.endpointUrl" placeholder="https://vault.bfsmlt.com/api/integrations/viva/batch-profit" />
+          </div>
+
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium text-muted-foreground">
+              集成 API Token
+              <span v-if="vaultForm.hasApiToken" class="ml-1 text-emerald-600">（已配置，留空保持不变）</span>
+            </label>
+            <Input
+              v-model="vaultForm.apiToken"
+              type="password"
+              autocomplete="new-password"
+              :placeholder="vaultForm.hasApiToken ? '已配置，如需更换请粘贴新 Token' : '粘贴小金库 VAULT_INTEGRATION_TOKEN'"
+            />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-muted-foreground">副业子分类</label>
+              <Input v-model="vaultForm.subCategory" placeholder="Viva小铺" />
+            </div>
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-muted-foreground">入账账户</label>
+              <Input v-model="vaultForm.account" placeholder="微信支付" />
+            </div>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" @click="vaultModalOpen = false">{{ t('admin.common.cancel') }}</Button>
+          <Button :disabled="vaultSaving" @click="saveVaultSetting">
+            {{ vaultSaving ? t('admin.common.saving') : t('admin.common.save') }}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>

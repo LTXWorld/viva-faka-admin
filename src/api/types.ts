@@ -230,6 +230,10 @@ export interface AdminCardSecretBatch {
   currency?: string
   is_sold_out?: boolean
   sold_out_notified_at?: string | null
+  vault_synced_at?: string | null
+  vault_synced_amount?: string | null
+  vault_transaction_id?: string
+  vault_sync_error?: string
   created_at: string
 }
 
@@ -255,6 +259,32 @@ export interface AdminCardSecretBatchProfitOverview {
 
 export interface AdminCardSecretBatchProfitSetting {
   platform_fee_rate: string
+  vault_sync_enabled?: boolean
+  vault_endpoint_url?: string
+  has_vault_api_token?: boolean
+  vault_sub_category?: string
+  vault_account?: string
+}
+
+export interface AdminCardSecretBatchProfitSettingPayload {
+  platform_fee_rate?: string | number
+  vault_sync_enabled?: boolean
+  vault_endpoint_url?: string
+  vault_api_token?: string
+  clear_vault_api_token?: boolean
+  vault_sub_category?: string
+  vault_account?: string
+}
+
+export interface AdminCardSecretBatchVaultSyncResult {
+  batch_id: number
+  batch_no: string
+  action: 'created' | 'updated' | 'skipped'
+  reason?: string
+  amount: string
+  happened_on: string
+  transaction_id?: string
+  summary?: AdminCardSecretBatch
 }
 
 export interface AdminCardSecret {
