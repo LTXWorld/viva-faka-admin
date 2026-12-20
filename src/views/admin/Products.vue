@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import type { AdminProduct, AdminCategory, AdminProductSKU } from '@/api/types'
@@ -697,6 +697,16 @@ watch(
             </TableCell>
             <TableCell class="px-6 py-4 text-right">
               <div class="flex flex-wrap items-center justify-end gap-2">
+                <Button
+                  v-if="product.fulfillment_type === 'auto'"
+                  size="sm"
+                  variant="secondary"
+                  as-child
+                >
+                  <RouterLink :to="{ path: '/card-secrets', query: { product_id: String(product.id) } }">
+                    卡密 / 导卡
+                  </RouterLink>
+                </Button>
                 <Button size="sm" variant="outline" @click="openEditById(product.id)">{{ t('admin.products.actions.edit') }}</Button>
                 <Button size="sm" variant="destructive" @click="handleDelete(product)">{{ t('admin.products.actions.delete') }}</Button>
               </div>

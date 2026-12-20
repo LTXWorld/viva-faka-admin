@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useDebounceFn } from '@vueuse/core'
 import { adminAPI, type AdminCardSecretQueryPayload } from '@/api/admin'
 import type { AdminProduct, AdminProductSKU, AdminCardSecret, AdminCardSecretBatch } from '@/api/types'
-import { Upload, PackagePlus } from 'lucide-vue-next'
+import { Upload } from 'lucide-vue-next'
 import IdCell from '@/components/IdCell.vue'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -21,9 +21,10 @@ import { confirmAction } from '@/utils/confirm'
 import { adminHref } from '@/utils/adminPath'
 import CardSecretEditModal from './components/CardSecretEditModal.vue'
 import CardSecretBatchEditModal from './components/CardSecretBatchEditModal.vue'
+import CardSecretBatchCreateModal from './components/CardSecretBatchCreateModal.vue'
 
-const { t } = useI18n()
 const route = useRoute()
+const { t } = useI18n()
 const { refreshing, refreshList } = useListRefresh()
 const pageSizeOptions = [10, 20, 50, 100, 200]
 
@@ -74,6 +75,31 @@ const showEditModal = ref(false)
 const editingCardSecret = ref<AdminCardSecret | null>(null)
 const showBatchEditModal = ref(false)
 const editingBatch = ref<AdminCardSecretBatch | null>(null)
+const showImportModal = ref(false)
+
+const isPlusProduct = (p: AdminProduct) => {
+  const slug = String(p.slug || '').toLowerCase()
+  const title = getLocalizedText(p.title || {}).toLowerCase()
+  return slug.includes('plus') || slug === 'gpt-a-coupon' || title.includes('plus')
+}
+
+const isProProduct = (p: AdminProduct) => {
+  const slug = String(p.slug || '').toLowerCase()
+  const title = getLocalizedText(p.title || {}).toLowerCase()
+  return slug.includes('pro') || title.includes('pro')
+}
+
+const quickActiveProducts = computed(() => {
+  const active = productOptions.value.filter((p) => p.is_active)
+  return [...active].sort((a, b) => {
+    const score = (p: AdminProduct) => (isPlusProduct(p) ? 2 : isProProduct(p) ? 1 : 0)
+    const diff = score(b) - score(a)
+    if (diff !== 0) return diff
+    return Number(b.sort_order || 0) - Number(a.sort_order || 0)
+  })
+})
+
+const requireExplicitSkuForImport = computed(() => !!currentProductId.value && availableSkus.value.length > 1)
 
 const normalizeFilterValue = (value: string) => (value === '__all__' ? '' : value)
 
@@ -720,7 +746,28 @@ const batchProfitClass = (value?: string | number) => {
 }
 
 const handleEditSuccess = async () => {
-  await refreshAfterMutations()
+  await Promise.all([refreshAfterMutations(), loadProductOptions()])
+}
+
+const quickSelectProduct = async (productId: number | null) => {
+  const nextVal = productId ? String(productId) : '__all__'
+  if (selectedProductValue.value === nextVal) return
+  selectedProductValue.value = nextVal
+  await handleProductSelectionChange()
+}
+
+const openImportForProduct = async (productId?: number) => {
+  const targetId = productId || currentProductId.value || quickActiveProducts.value[0]?.id || productOptions.value[0]?.id
+  if (!targetId) return
+  if (currentProductId.value !== targetId) {
+    selectedProductValue.value = String(targetId)
+    await handleProductSelectionChange()
+  }
+  showImportModal.value = true
+}
+
+const handleImportSuccess = async () => {
+  await Promise.all([refreshAfterMutations(), loadProductOptions()])
 }
 
 const cardSecretStatusLabel = (status: string) => {
@@ -748,54 +795,124 @@ const cardSecretStatusClass = (status: string) => {
 const batchSkuLabel = (batch: AdminCardSecretBatch) => resolveSkuLabelById(Number(batch?.sku_id || 0))
 const secretSkuLabel = (secret: AdminCardSecret) => resolveSkuLabelById(Number(secret?.sku_id || 0))
 
-onMounted(async () => {
-  const queryProductId = Number(route.query.product_id || 0)
-  if (Number.isFinite(queryProductId) && queryProductId > 0) {
-    selectedProductValue.value = String(Math.floor(queryProductId))
-    await loadProductOptions()
+const applyRouteQuery = async () => {
+  const rawPid = Array.isArray(route.query.product_id) ? route.query.product_id[0] : route.query.product_id
+  const pid = Number(rawPid)
+  if (Number.isFinite(pid) && pid > 0) {
+    selectedProductValue.value = String(Math.floor(pid))
     await refreshAll()
-    return
+    const rawImport = Array.isArray(route.query.import) ? route.query.import[0] : route.query.import
+    if (rawImport === '1') {
+      showImportModal.value = true
+    }
+    return true
   }
+  return false
+}
+
+watch(
+  () => [route.query.product_id, route.query.import],
+  async () => {
+    await applyRouteQuery()
+  },
+)
+
+onMounted(async () => {
   await loadProductOptions()
-  await fetchCardSecrets(1)
+  const handled = await applyRouteQuery()
+  if (!handled) {
+    await fetchCardSecrets(1)
+  }
 })
 </script>
 
 <template>
   <div class="space-y-6">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <h1 class="text-2xl font-semibold">{{ t('admin.cardSecrets.title') }}</h1>
-      <Button class="w-full sm:w-auto" as-child>
-        <RouterLink to="/card-secret-imports">
-          <Upload class="mr-2 h-4 w-4" />
-          {{ t('admin.cardSecrets.importAction') }}
-        </RouterLink>
-      </Button>
+      <div>
+        <h1 class="text-2xl font-semibold">卡密库存 & 导卡</h1>
+        <p class="mt-0.5 text-sm text-muted-foreground">
+          点选上方主力商品即可切换库存并直接批量粘贴 / CSV 导入卡密，无需跳转其他页面
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <Button variant="outline" class="w-full sm:w-auto" as-child>
+          <RouterLink to="/card-secret-profits">
+            批次利润 & 小金库 →
+          </RouterLink>
+        </Button>
+        <Button
+          class="w-full sm:w-auto gap-2"
+          :disabled="productOptions.length === 0"
+          @click="openImportForProduct()"
+        >
+          <Upload class="h-4 w-4" />
+          {{ currentProductId && productInfoName ? `导入卡密至：${productInfoName}` : '一键导入卡密' }}
+        </Button>
+      </div>
     </div>
 
-    <div v-if="!currentProductId" class="rounded-xl border-2 border-dashed border-primary/30 bg-primary/5 p-8">
-      <div class="mx-auto max-w-lg space-y-4 text-center">
-        <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
-          <PackagePlus class="h-8 w-8 text-primary" />
+    <!-- Quick Flagship Product Switcher Cards -->
+    <div v-if="quickActiveProducts.length > 0" class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <button
+        type="button"
+        class="flex items-center justify-between rounded-xl border p-3.5 text-left transition-colors"
+        :class="
+          !currentProductId
+            ? 'border-emerald-500 bg-emerald-500/8 shadow-xs'
+            : 'border-border bg-card hover:border-primary/40 hover:bg-muted/30'
+        "
+        @click="quickSelectProduct(null)"
+      >
+        <div>
+          <div class="text-sm font-semibold text-foreground">全部卡密总览</div>
+          <div class="mt-0.5 text-xs text-muted-foreground">跨商品检索卡号与订单</div>
         </div>
-        <h2 class="text-xl font-semibold text-foreground">{{ t('admin.cardSecrets.guide.title') }}</h2>
-        <p class="text-sm text-muted-foreground">{{ t('admin.cardSecrets.guide.description') }}</p>
-        <div class="flex flex-col gap-4 pt-2 text-left sm:flex-row sm:items-start sm:justify-center sm:gap-6">
-          <div class="flex items-start gap-3">
-            <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">1</div>
-            <div>
-              <p class="text-sm font-medium text-foreground">{{ t('admin.cardSecrets.guide.step1Title') }}</p>
-              <p class="text-xs text-muted-foreground">{{ t('admin.cardSecrets.guide.step1Desc') }}</p>
-            </div>
+        <span class="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-foreground">
+          全部
+        </span>
+      </button>
+
+      <div
+        v-for="prod in quickActiveProducts"
+        :key="prod.id"
+        class="flex items-center justify-between gap-2 rounded-xl border p-3.5 transition-colors cursor-pointer"
+        :class="
+          currentProductId === prod.id
+            ? 'border-emerald-500 bg-emerald-500/8 shadow-xs'
+            : 'border-border bg-card hover:border-primary/40 hover:bg-muted/30'
+        "
+        @click="quickSelectProduct(prod.id)"
+      >
+        <div class="min-w-0">
+          <div class="truncate text-sm font-semibold text-foreground">
+            {{ getLocalizedText(prod.title) }}
           </div>
-          <div class="flex items-start gap-3">
-            <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">2</div>
-            <div>
-              <p class="text-sm font-medium text-foreground">{{ t('admin.cardSecrets.guide.step2Title') }}</p>
-              <p class="text-xs text-muted-foreground">{{ t('admin.cardSecrets.guide.step2Desc') }}</p>
-            </div>
+          <div class="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
+            <span>
+              可用
+              <strong
+                class="font-mono"
+                :class="
+                  prod.auto_stock_available <= 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-emerald-600 dark:text-emerald-400'
+                "
+              >
+                {{ prod.auto_stock_available }}
+              </strong>
+            </span>
+            <span>· 锁定 {{ prod.auto_stock_locked }}</span>
           </div>
         </div>
+        <Button
+          size="sm"
+          variant="outline"
+          class="h-7 shrink-0 px-2.5 text-xs"
+          @click.stop="openImportForProduct(prod.id)"
+        >
+          + 导卡
+        </Button>
       </div>
     </div>
 
@@ -1267,6 +1384,15 @@ onMounted(async () => {
       v-model="showBatchEditModal"
       :batch="editingBatch"
       @saved="handleEditSuccess"
+    />
+
+    <CardSecretBatchCreateModal
+      v-if="currentProductId"
+      v-model="showImportModal"
+      :product-id="currentProductId"
+      :sku-id="currentSkuId"
+      :require-sku-selection="requireExplicitSkuForImport"
+      @success="handleImportSuccess"
     />
   </div>
 </template>

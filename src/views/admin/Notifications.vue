@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import { Bot, Mail } from 'lucide-vue-next'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
@@ -335,6 +337,29 @@ onMounted(async () => {
           <span v-if="loading" class="h-3 w-3 animate-spin rounded-full border-2 border-primary/30 border-t-primary"></span>
           {{ loading ? t('admin.settings.actions.saving') : t('admin.settings.actions.save') }}
         </Button>
+      </div>
+    </div>
+
+    <!-- Quick Channel Config Links -->
+    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/25 px-4 py-3 text-xs">
+      <span class="text-muted-foreground">
+        在此管理新订单付款、人工发货、异常告警的邮件与 Telegram 推送开关及收件人。如需更换底层发信通道：
+      </span>
+      <div class="flex flex-wrap items-center gap-2">
+        <RouterLink
+          to="/telegram-bot/settings"
+          class="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 font-medium text-foreground transition-colors hover:bg-secondary"
+        >
+          <Bot class="h-3.5 w-3.5 text-sky-500" />
+          配置 TG Bot Token
+        </RouterLink>
+        <RouterLink
+          :to="{ path: '/settings', query: { tab: 'smtp' } }"
+          class="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 font-medium text-foreground transition-colors hover:bg-secondary"
+        >
+          <Mail class="h-3.5 w-3.5 text-emerald-500" />
+          配置 SMTP 发件箱
+        </RouterLink>
       </div>
     </div>
 

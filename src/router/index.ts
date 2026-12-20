@@ -174,6 +174,12 @@ const routes = [
         meta: { permission: 'GET:/admin/member-levels' },
       },
       {
+        path: 'home-announcement',
+        name: 'home-announcement',
+        component: () => import('@/views/admin/HomeAnnouncement.vue'),
+        meta: { permission: 'GET:/admin/settings' },
+      },
+      {
         path: 'settings',
         name: 'settings',
         component: () => import('@/views/admin/Settings.vue'),

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import RichEditor from '@/components/RichEditor.vue'
@@ -23,7 +24,9 @@ import SettingsHomeAnnouncementTab from './components/SettingsHomeAnnouncementTa
 import SettingsUpstreamSyncTab from './components/SettingsUpstreamSyncTab.vue'
 
 const { t } = useI18n()
+const route = useRoute()
 const loading = ref(false)
+const showAdvancedTabs = ref(false)
 const smtpTabRef = ref<InstanceType<typeof SettingsSMTPTab>>()
 const captchaTabRef = ref<InstanceType<typeof SettingsCaptchaTab>>()
 const orderEmailTemplateTabRef = ref<InstanceType<typeof SettingsOrderEmailTemplateTab>>()
@@ -70,20 +73,27 @@ const languages = computed(() => [
   { code: 'en-US' as SupportedLanguage, name: t('admin.common.lang.enUS') },
 ])
 
-const tabs = computed(() => [
-  { label: t('admin.settings.tabs.basic'), value: 'basic' },
+const primaryTabs = computed(() => [
+  { label: '基础与卡密核销', value: 'basic' },
+  { label: 'SMTP 邮件发信', value: 'smtp' },
+  { label: '验证码防刷', value: 'captcha' },
+  { label: '订单邮件模板', value: 'order_email_template' },
+])
+
+const advancedTabs = computed(() => [
+  { label: t('admin.settings.tabs.homeAnnouncement'), value: 'home_announcement' },
+  { label: t('admin.settings.tabs.telegram'), value: 'telegram' },
+  { label: t('admin.settings.tabs.dashboard'), value: 'dashboard' },
   { label: t('admin.settings.tabs.template'), value: 'template' },
   { label: t('admin.settings.tabs.navigation'), value: 'navigation' },
   { label: t('admin.settings.tabs.about'), value: 'about' },
   { label: t('admin.settings.tabs.legal'), value: 'legal' },
-  { label: t('admin.settings.tabs.homeAnnouncement'), value: 'home_announcement' },
-  { label: t('admin.settings.tabs.smtp'), value: 'smtp' },
-  { label: t('admin.settings.tabs.orderEmailTemplate'), value: 'order_email_template' },
-  { label: t('admin.settings.tabs.captcha'), value: 'captcha' },
-  { label: t('admin.settings.tabs.telegram'), value: 'telegram' },
-  { label: t('admin.settings.tabs.dashboard'), value: 'dashboard' },
   { label: t('admin.settings.tabs.upstreamSync'), value: 'upstream_sync' },
 ])
+
+const tabs = computed(() =>
+  showAdvancedTabs.value ? [...primaryTabs.value, ...advancedTabs.value] : primaryTabs.value,
+)
 
 const fallbackCurrencyOptions = [
   'CNY', 'USD', 'EUR', 'GBP', 'JPY', 'KRW', 'HKD', 'TWD', 'SGD', 'AUD',
@@ -790,7 +800,25 @@ const saveSettings = async () => {
   }
 }
 
+const applyTabFromQuery = () => {
+  const qTab = Array.isArray(route.query.tab) ? route.query.tab[0] : route.query.tab
+  if (typeof qTab === 'string' && qTab.trim()) {
+    if (advancedTabs.value.some((item) => item.value === qTab)) {
+      showAdvancedTabs.value = true
+    }
+    currentTab.value = qTab.trim()
+  }
+}
+
+watch(
+  () => route.query.tab,
+  () => {
+    applyTabFromQuery()
+  },
+)
+
 onMounted(() => {
+  applyTabFromQuery()
   fetchSettings()
 })
 </script>
@@ -822,11 +850,62 @@ onMounted(() => {
     </div>
 
     <Tabs v-model="currentTab" class="flex flex-col gap-6">
-      <TabsList class="h-auto flex-wrap gap-1">
-        <TabsTrigger v-for="tab in tabs" :key="tab.value" :value="tab.value">{{ tab.label }}</TabsTrigger>
-      </TabsList>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <TabsList class="h-auto flex-wrap gap-1">
+          <TabsTrigger v-for="tab in tabs" :key="tab.value" :value="tab.value">{{ tab.label }}</TabsTrigger>
+        </TabsList>
+        <button
+          type="button"
+          class="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          @click="showAdvancedTabs = !showAdvancedTabs"
+        >
+          {{ showAdvancedTabs ? '收起低频原生页签' : '展开低频原生页签 (8)' }}
+        </button>
+      </div>
 
       <TabsContent value="basic" :forceMount="true" v-show="currentTab === 'basic'" class="space-y-6 mt-0">
+      <!-- Top Priority: Card Prefix Redemption Rules -->
+      <div class="rounded-xl border border-emerald-500/30 bg-card shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-emerald-500/5 px-6 py-4">
+          <div>
+            <h2 class="text-lg font-semibold text-foreground">{{ t('admin.settings.cardRedeem.title') }}</h2>
+            <p class="mt-1 text-xs text-muted-foreground">{{ t('admin.settings.cardRedeem.tip') }}</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <RouterLink
+              to="/home-announcement"
+              class="inline-flex h-8 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
+            >
+              管理首页弹窗公告 →
+            </RouterLink>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              :disabled="loading || form.card_redeem_rules.length >= cardRedeemRulesMaxCount"
+              @click="form.card_redeem_rules.push({ prefix: '', url: '' })"
+            >
+              {{ t('admin.settings.cardRedeem.addRule') }}
+            </Button>
+          </div>
+        </div>
+        <div class="space-y-3 p-6">
+          <p v-if="!form.card_redeem_rules.length" class="text-sm text-muted-foreground">{{ t('admin.settings.cardRedeem.empty') }}</p>
+          <div v-for="(rule, index) in form.card_redeem_rules" :key="index" class="grid grid-cols-1 items-end gap-3 rounded-lg bg-muted/30 p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
+            <div class="space-y-2">
+              <Label :for="`redeem-prefix-${index}`">{{ t('admin.settings.cardRedeem.prefix') }}</Label>
+              <Input :id="`redeem-prefix-${index}`" v-model="rule.prefix" maxlength="128" :placeholder="t('admin.settings.cardRedeem.prefixPlaceholder')" />
+            </div>
+            <div class="space-y-2">
+              <Label :for="`redeem-url-${index}`">{{ t('admin.settings.cardRedeem.url') }}</Label>
+              <Input :id="`redeem-url-${index}`" v-model="rule.url" type="url" maxlength="500" placeholder="https://example.com/redeem" />
+            </div>
+            <Button type="button" variant="ghost" :disabled="loading" :aria-label="t('admin.settings.cardRedeem.removeRule', { row: index + 1 })"
+              @click="form.card_redeem_rules.splice(index, 1)">{{ t('admin.common.delete') }}</Button>
+          </div>
+          <p class="text-xs text-muted-foreground">{{ t('admin.settings.cardRedeem.limitTip') }}</p>
+        </div>
+      </div>
       <div class="rounded-xl border border-border bg-card">
         <div class="border-b border-border bg-muted/40 px-6 py-4">
           <h2 class="text-lg font-semibold">{{ t('admin.settings.registration.title') }}</h2>
@@ -923,30 +1002,6 @@ onMounted(() => {
           <div class="space-y-2">
             <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.brand.siteUrl') }}</label>
             <Input v-model="form.brand.site_url" :placeholder="t('admin.settings.brand.siteUrlPlaceholder')" />
-          </div>
-          <div class="space-y-4 rounded-xl border border-border p-4 md:col-span-2">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <h3 class="font-semibold">{{ t('admin.settings.cardRedeem.title') }}</h3>
-              <Button type="button" variant="outline" size="sm" :disabled="loading || form.card_redeem_rules.length >= cardRedeemRulesMaxCount"
-                @click="form.card_redeem_rules.push({ prefix: '', url: '' })">
-                {{ t('admin.settings.cardRedeem.addRule') }}
-              </Button>
-            </div>
-            <p class="text-xs text-muted-foreground">{{ t('admin.settings.cardRedeem.tip') }}</p>
-            <p v-if="!form.card_redeem_rules.length" class="text-sm text-muted-foreground">{{ t('admin.settings.cardRedeem.empty') }}</p>
-            <div v-for="(rule, index) in form.card_redeem_rules" :key="index" class="grid grid-cols-1 items-end gap-3 rounded-lg bg-muted/30 p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
-              <div class="space-y-2">
-                <Label :for="`redeem-prefix-${index}`">{{ t('admin.settings.cardRedeem.prefix') }}</Label>
-                <Input :id="`redeem-prefix-${index}`" v-model="rule.prefix" maxlength="128" :placeholder="t('admin.settings.cardRedeem.prefixPlaceholder')" />
-              </div>
-              <div class="space-y-2">
-                <Label :for="`redeem-url-${index}`">{{ t('admin.settings.cardRedeem.url') }}</Label>
-                <Input :id="`redeem-url-${index}`" v-model="rule.url" type="url" maxlength="500" placeholder="https://example.com/redeem" />
-              </div>
-              <Button type="button" variant="ghost" :disabled="loading" :aria-label="t('admin.settings.cardRedeem.removeRule', { row: index + 1 })"
-                @click="form.card_redeem_rules.splice(index, 1)">{{ t('admin.common.delete') }}</Button>
-            </div>
-            <p class="text-xs text-muted-foreground">{{ t('admin.settings.cardRedeem.limitTip') }}</p>
           </div>
           <div class="space-y-2">
             <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.brand.siteIcon') }}</label>
