@@ -355,6 +355,7 @@ onMounted(async () => {
           <p class="mt-1 text-sm text-muted-foreground">{{ t('admin.cardSecretImports.readyDescription') }}</p>
         </div>
         <CardSecretBatchCreateModal
+          inline
           :model-value="true"
           :product-id="currentProductId || 0"
           :sku-id="currentSkuId"

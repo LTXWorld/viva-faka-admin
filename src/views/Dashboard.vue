@@ -658,6 +658,7 @@ onMounted(() => {
       v-model="showImportModal"
       :product-id="importTargetProduct.id"
       :sku-id="importTargetSkuId"
+      :product-name="getLocalizedText(importTargetProduct.title)"
       @success="handleImportSuccess"
     />
   </div>

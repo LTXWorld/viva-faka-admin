@@ -1392,6 +1392,8 @@ onMounted(async () => {
       :product-id="currentProductId"
       :sku-id="currentSkuId"
       :require-sku-selection="requireExplicitSkuForImport"
+      :product-name="productInfoName"
+      :sku-label="currentSkuId ? resolveSkuLabelById(currentSkuId) : ''"
       @success="handleImportSuccess"
     />
   </div>
