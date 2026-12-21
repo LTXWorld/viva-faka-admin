@@ -1,0 +1,20 @@
+src/views/Dashboard.vue
+  h_b3aa7b09bfcb9f 661
+src/views/admin/CardSecretImports.vue
+  h_b3aa7b09bfcb9f 358
+src/views/admin/CardSecrets.vue
+  h_b3aa7b09bfcb9f 1395-1396
+src/views/admin/components/CardSecretBatchCreateModal.vue
+  h_b3aa7b09bfcb9f 2,6,17-19,68-78,193-198,200-201,203-218,220-227,229-230,232-233,235-239,241-247,249-258,260-272,274-281,283-363,365-417,419-421
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a00bff42997f551cef7a270012d5c5c9aa3b20cc",
+  "prompts": {},
+  "humans": {
+    "h_b3aa7b09bfcb9f": {
+      "author": "lutao <lutao@xunlei.com>"
+    }
+  }
+}
