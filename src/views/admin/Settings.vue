@@ -48,6 +48,73 @@ const siteScriptsMaxCount = 20
 const footerLinksMaxCount = 20
 const cardRedeemRulesMaxCount = 100
 type CardRedeemRule = { prefix: string; url: string }
+type GPTResetCardNoticeStatus = 'upcoming' | 'active' | 'info' | 'ended'
+type GPTResetCardNoticeForm = {
+  enabled: boolean
+  status: GPTResetCardNoticeStatus
+  title: string
+  expected_date: string
+  updated_at: string
+}
+
+const createDefaultGPTResetCardNotice = (): GPTResetCardNoticeForm => ({
+  enabled: false,
+  status: 'upcoming',
+  title: '',
+  expected_date: '',
+  updated_at: '',
+})
+
+const resetCardNoticeSnapshot = ref('')
+
+const serializeResetCardNoticeContent = (notice: GPTResetCardNoticeForm) =>
+  JSON.stringify({
+    enabled: notice.enabled,
+    status: notice.status,
+    title: notice.title.trim(),
+    expected_date: notice.expected_date.trim(),
+  })
+
+const formatExpectedDateCN = (dateStr: string) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim())
+  if (!match) return ''
+  return `${Number(match[2])}月${Number(match[3])}日`
+}
+
+const resetCardNoticeDefaultTitle = computed(() => {
+  const dateLabel = formatExpectedDateCN(form.gpt_reset_card_notice.expected_date)
+  switch (form.gpt_reset_card_notice.status) {
+    case 'active':
+      return dateLabel
+        ? `${dateLabel} 已开启新一轮 GPT 重置卡发放，请及时留意`
+        : '已开启新一轮 GPT 重置卡发放，请及时留意'
+    case 'ended':
+      return '本轮 GPT 重置卡发放已结束，敬请期待下一轮'
+    case 'info':
+      return dateLabel
+        ? `${dateLabel} GPT 重置卡最新动态`
+        : 'GPT 重置卡最新动态'
+    default:
+      return dateLabel
+        ? `${dateLabel} 将发放新一轮 GPT 重置卡，建议提前留意`
+        : '近期将发放新一轮 GPT 重置卡，建议提前留意'
+  }
+})
+
+const handleResetCardTitleTab = (event: KeyboardEvent) => {
+  if (!form.gpt_reset_card_notice.title.trim()) {
+    event.preventDefault()
+    form.gpt_reset_card_notice.title = resetCardNoticeDefaultTitle.value
+  }
+}
+
+const formatNoticeUpdatedAt = (iso: string) => {
+  if (!iso) return '未设置'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '未设置'
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
 
 const registrationForm = reactive({
   registration_enabled: true,
@@ -194,6 +261,7 @@ const form = reactive({
     site_description: createLocalizedField(),
   },
   card_redeem_rules: [] as CardRedeemRule[],
+  gpt_reset_card_notice: createDefaultGPTResetCardNotice(),
   currency: 'CNY',
   order_max_refund_days: 30,
   contact: {
@@ -396,6 +464,25 @@ const fetchSettings = async () => {
           const rule = (item || {}) as Record<string, unknown>
           return { prefix: String(rule.prefix || ''), url: String(rule.url || '') }
         }) : []
+      {
+        const rawNotice = data.gpt_reset_card_notice as Record<string, unknown> | undefined
+        const statusCandidate = String(rawNotice?.status || 'upcoming').trim().toLowerCase()
+        const normalizedStatus: GPTResetCardNoticeStatus =
+          statusCandidate === 'upcoming' ||
+          statusCandidate === 'active' ||
+          statusCandidate === 'info' ||
+          statusCandidate === 'ended'
+            ? statusCandidate
+            : 'upcoming'
+        form.gpt_reset_card_notice = {
+          enabled: rawNotice?.enabled === true,
+          status: normalizedStatus,
+          title: String(rawNotice?.title || ''),
+          expected_date: String(rawNotice?.expected_date || ''),
+          updated_at: String(rawNotice?.updated_at || ''),
+        }
+        resetCardNoticeSnapshot.value = serializeResetCardNoticeContent(form.gpt_reset_card_notice)
+      }
       {
         const rawCurrency = String(data.currency || 'CNY').trim().toUpperCase()
         form.currency = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : 'CNY'
@@ -619,14 +706,42 @@ const validateCardRedeemSettings = () => {
     if (seen.has(key)) throw new Error(t('admin.settings.cardRedeem.duplicatePrefix', { row: index + 1 }))
     seen.add(key)
   })
+
+  const notice = form.gpt_reset_card_notice
+  const noticeTitle = notice.title.trim()
+  const noticeExpectedDate = notice.expected_date.trim()
+  if (notice.enabled && !noticeTitle) {
+    throw new Error('启用 GPT 重置卡动态提醒时，请填写一句话摘要')
+  }
+  if (Array.from(noticeTitle).length > 160) {
+    throw new Error('GPT 重置卡动态摘要不能超过 160 个字符')
+  }
+  if (noticeExpectedDate && !/^\d{4}-\d{2}-\d{2}$/.test(noticeExpectedDate)) {
+    throw new Error('预计发放日期格式无效')
+  }
 }
 
 const saveSiteSettings = async () => {
+  const currentNoticeSerialized = serializeResetCardNoticeContent(form.gpt_reset_card_notice)
+  const noticeChanged = currentNoticeSerialized !== resetCardNoticeSnapshot.value
+  const noticeTitle = form.gpt_reset_card_notice.title.trim()
+  const nextUpdatedAt =
+    noticeChanged && noticeTitle
+      ? new Date().toISOString()
+      : form.gpt_reset_card_notice.updated_at || (noticeTitle ? new Date().toISOString() : '')
+  const normalizedNotice: GPTResetCardNoticeForm = {
+    enabled: form.gpt_reset_card_notice.enabled,
+    status: form.gpt_reset_card_notice.status,
+    title: noticeTitle,
+    expected_date: form.gpt_reset_card_notice.expected_date.trim(),
+    updated_at: nextUpdatedAt,
+  }
   const payload = {
     key: 'site_config',
     value: {
       brand: form.brand,
       card_redeem_rules: form.card_redeem_rules.map((rule) => ({ prefix: rule.prefix.trim(), url: rule.url.trim() })),
+      gpt_reset_card_notice: normalizedNotice,
       currency: String(form.currency || 'CNY').trim().toUpperCase(),
       contact: form.contact,
       seo: form.seo,
@@ -638,6 +753,8 @@ const saveSiteSettings = async () => {
     },
   }
   await adminAPI.updateSettings(payload)
+  form.gpt_reset_card_notice = normalizedNotice
+  resetCardNoticeSnapshot.value = serializeResetCardNoticeContent(normalizedNotice)
   applySiteIcon(form.brand.site_icon)
 }
 
@@ -906,6 +1023,64 @@ onMounted(() => {
           <p class="text-xs text-muted-foreground">{{ t('admin.settings.cardRedeem.limitTip') }}</p>
         </div>
       </div>
+
+      <div class="rounded-xl border border-border bg-card">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/40 px-6 py-4">
+          <div>
+            <h2 class="text-lg font-semibold text-foreground">GPT 重置卡动态提醒</h2>
+            <p class="mt-1 text-xs text-muted-foreground">
+              开启后将在前台首页与商品详情页顶部同步展示一条轻量状态条，用于同步官方 GPT 重置卡动态。
+            </p>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="text-xs text-muted-foreground">
+              最近更新：{{ formatNoticeUpdatedAt(form.gpt_reset_card_notice.updated_at) }}
+            </span>
+            <Switch id="gpt-reset-card-notice-enabled" v-model="form.gpt_reset_card_notice.enabled" />
+          </div>
+        </div>
+        <div class="space-y-4 p-6">
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-[200px_200px_minmax(0,1fr)]">
+            <div class="space-y-2">
+              <Label for="gpt-reset-card-notice-status">当前状态</Label>
+              <Select v-model="form.gpt_reset_card_notice.status">
+                <SelectTrigger id="gpt-reset-card-notice-status" class="h-10 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="upcoming">预告中（琥珀色）</SelectItem>
+                  <SelectItem value="active">发放中（翡翠绿）</SelectItem>
+                  <SelectItem value="info">近期动态（蓝紫色）</SelectItem>
+                  <SelectItem value="ended">本轮已结束（灰色）</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div class="space-y-2">
+              <Label for="gpt-reset-card-notice-date">预计发放日期（可选）</Label>
+              <Input
+                id="gpt-reset-card-notice-date"
+                v-model="form.gpt_reset_card_notice.expected_date"
+                type="date"
+                class="h-10"
+              />
+            </div>
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <Label for="gpt-reset-card-notice-title">一句话摘要（启用时必填）</Label>
+                <span class="text-[11px] text-muted-foreground">留空时按 Tab 一键填入默认文案</span>
+              </div>
+              <Input
+                id="gpt-reset-card-notice-title"
+                v-model="form.gpt_reset_card_notice.title"
+                maxlength="160"
+                :placeholder="`${resetCardNoticeDefaultTitle}（按 Tab 一键填入）`"
+                @keydown.tab="handleResetCardTitleTab"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="rounded-xl border border-border bg-card">
         <div class="border-b border-border bg-muted/40 px-6 py-4">
           <h2 class="text-lg font-semibold">{{ t('admin.settings.registration.title') }}</h2>
