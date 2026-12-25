@@ -6,6 +6,7 @@ import { adminAPI } from '@/api/admin'
 import type {
   AdminCardSecretBatch,
   AdminCardSecretBatchProfitOverview,
+  AdminPaymentChannel,
   AdminProduct,
 } from '@/api/types'
 import { Button } from '@/components/ui/button'
@@ -23,8 +24,11 @@ import CardSecretBatchEditModal from './components/CardSecretBatchEditModal.vue'
 const { t } = useI18n()
 
 const loading = ref(false)
+const feeModalOpen = ref(false)
 const feeSaving = ref(false)
-const feeRateInput = ref('1.58')
+const feeRateInput = ref('0.00')
+const channelFeeRateInputs = ref<Record<string, string>>({})
+const paymentChannels = ref<AdminPaymentChannel[]>([])
 
 const vaultModalOpen = ref(false)
 const vaultSaving = ref(false)
@@ -54,7 +58,8 @@ const overview = ref<AdminCardSecretBatchProfitOverview>({
   refunded_amount: '0.00',
   offline_revenue: '0.00',
   net_revenue: '0.00',
-  platform_fee_rate: '1.58',
+  platform_fee_rate: '0.00',
+  effective_fee_rate: '0.00',
   platform_fee_amount: '0.00',
   real_profit: '0.00',
   currency: 'CNY',
@@ -78,6 +83,33 @@ const editModalOpen = ref(false)
 const editingBatch = ref<AdminCardSecretBatch | null>(null)
 
 const currencySymbol = computed(() => overview.value.currency || 'CNY')
+
+const configuredChannelCount = computed(() =>
+  Object.values(channelFeeRateInputs.value).filter((val) => String(val ?? '').trim() !== '').length
+)
+
+const feeButtonSummary = computed(() => {
+  const parts = [t('admin.cardSecretProfits.feeModal.defaultShort', { rate: feeRateInput.value || '0.00' })]
+  if (configuredChannelCount.value > 0) {
+    parts.push(t('admin.cardSecretProfits.feeModal.configuredCount', { count: configuredChannelCount.value }))
+  }
+  return parts.join(' · ')
+})
+
+const overviewDisplayFeeRate = computed(() => {
+  const eff = overview.value.effective_fee_rate
+  if (eff !== undefined && eff !== null && String(eff).trim() !== '') {
+    return String(eff)
+  }
+  return String(overview.value.platform_fee_rate ?? feeRateInput.value ?? '0.00')
+})
+
+const orphanChannelIds = computed(() => {
+  const known = new Set(paymentChannels.value.map((ch) => String(ch.id)))
+  return Object.keys(channelFeeRateInputs.value)
+    .filter((id) => !known.has(id) && String(channelFeeRateInputs.value[id] ?? '').trim() !== '')
+    .sort((a, b) => Number(a) - Number(b))
+})
 
 const formatAmount = (value?: string | number, currency?: string) => {
   const num = Number(value ?? 0)
@@ -121,6 +153,16 @@ const loadProducts = async () => {
   }
 }
 
+const loadPaymentChannels = async () => {
+  try {
+    const res = await adminAPI.getPaymentChannels({ page: 1, page_size: 200 })
+    const list = Array.isArray(res.data?.data) ? res.data.data : []
+    paymentChannels.value = list
+  } catch {
+    paymentChannels.value = []
+  }
+}
+
 const loadFeeSetting = async () => {
   try {
     const res = await adminAPI.getCardSecretBatchProfitSettings()
@@ -129,6 +171,16 @@ const loadFeeSetting = async () => {
     if (rate !== undefined && rate !== null && String(rate).trim() !== '') {
       feeRateInput.value = String(rate)
     }
+    const rawChannelRates = data.channel_fee_rates && typeof data.channel_fee_rates === 'object'
+      ? data.channel_fee_rates
+      : {}
+    const normalized: Record<string, string> = {}
+    for (const [k, v] of Object.entries(rawChannelRates)) {
+      if (v !== undefined && v !== null && String(v).trim() !== '') {
+        normalized[String(k)] = String(v)
+      }
+    }
+    channelFeeRateInputs.value = normalized
     vaultForm.enabled = Boolean(data.vault_sync_enabled)
     if (data.vault_endpoint_url) {
       vaultForm.endpointUrl = String(data.vault_endpoint_url)
@@ -213,18 +265,56 @@ const syncBatchToVault = async (batch: AdminCardSecretBatch) => {
   }
 }
 
+const openFeeModal = async () => {
+  feeModalOpen.value = true
+  await Promise.all([loadPaymentChannels(), loadFeeSetting()])
+}
+
+const setChannelRate = (channelId: string | number, value: string) => {
+  const key = String(channelId)
+  channelFeeRateInputs.value = {
+    ...channelFeeRateInputs.value,
+    [key]: value,
+  }
+}
+
 const saveFeeSetting = async () => {
   const parsed = Number(feeRateInput.value)
   if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100) {
     notifyError(t('admin.cardSecretProfits.errors.invalidFeeRate'))
     return
   }
+  const channelRatesPayload: Record<string, string> = {}
+  for (const [channelId, rawVal] of Object.entries(channelFeeRateInputs.value)) {
+    const trimmed = String(rawVal ?? '').trim()
+    if (trimmed === '') {
+      continue
+    }
+    const chParsed = Number(trimmed)
+    if (!Number.isFinite(chParsed) || chParsed < 0 || chParsed > 100) {
+      notifyError(t('admin.cardSecretProfits.errors.invalidFeeRate'))
+      return
+    }
+    channelRatesPayload[channelId] = chParsed.toFixed(2)
+  }
   feeSaving.value = true
   try {
     const res = await adminAPI.updateCardSecretBatchProfitSettings({
       platform_fee_rate: parsed.toFixed(2),
+      channel_fee_rates: channelRatesPayload,
     })
-    feeRateInput.value = String(res.data?.data?.platform_fee_rate ?? parsed.toFixed(2))
+    const data = res.data?.data || {}
+    feeRateInput.value = String(data.platform_fee_rate ?? parsed.toFixed(2))
+    const savedChannelRates: Record<string, string> = {}
+    if (data.channel_fee_rates && typeof data.channel_fee_rates === 'object') {
+      for (const [k, v] of Object.entries(data.channel_fee_rates)) {
+        if (v !== undefined && v !== null && String(v).trim() !== '') {
+          savedChannelRates[String(k)] = String(v)
+        }
+      }
+    }
+    channelFeeRateInputs.value = savedChannelRates
+    feeModalOpen.value = false
     notifySuccess(t('admin.cardSecretProfits.alerts.feeRateSaved'))
     await fetchProfits(pagination.value.page)
   } catch (err: any) {
@@ -302,7 +392,7 @@ const handleBatchSaved = () => {
 }
 
 onMounted(async () => {
-  await Promise.all([loadProducts(), loadFeeSetting(), fetchProfits(1)])
+  await Promise.all([loadProducts(), loadPaymentChannels(), loadFeeSetting(), fetchProfits(1)])
 })
 </script>
 
@@ -324,23 +414,10 @@ onMounted(async () => {
             {{ vaultForm.enabled && vaultForm.hasApiToken ? '自动已开' : vaultForm.hasApiToken ? '仅手动' : '未配置' }}
           </span>
         </Button>
-        <div class="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2">
-          <span class="text-xs font-medium text-muted-foreground">{{ t('admin.cardSecretProfits.feeRateLabel') }}</span>
-          <div class="flex items-center gap-1">
-            <Input
-              v-model="feeRateInput"
-              type="number"
-              min="0"
-              max="100"
-              step="0.01"
-              class="h-8 w-24 text-right font-mono text-sm"
-            />
-            <span class="text-xs text-muted-foreground">%</span>
-          </div>
-          <Button size="sm" :disabled="feeSaving" @click="saveFeeSetting">
-            {{ feeSaving ? t('admin.common.saving') : t('admin.common.save') }}
-          </Button>
-        </div>
+        <Button size="sm" variant="outline" class="h-10 gap-2 rounded-xl" @click="openFeeModal">
+          <span>{{ t('admin.cardSecretProfits.feeRateLabel') }}</span>
+          <span class="font-mono text-xs text-muted-foreground">{{ feeButtonSummary }}</span>
+        </Button>
       </div>
     </div>
 
@@ -376,7 +453,7 @@ onMounted(async () => {
       </div>
       <div class="rounded-xl border border-border bg-card p-4">
         <p class="text-xs text-muted-foreground">
-          {{ t('admin.cardSecretProfits.overview.platformFee', { rate: overview.platform_fee_rate }) }}
+          {{ t('admin.cardSecretProfits.overview.platformFee', { rate: overviewDisplayFeeRate }) }}
         </p>
         <p class="mt-2 font-mono text-xl font-semibold text-foreground">{{ formatAmount(overview.platform_fee_amount) }}</p>
         <p class="mt-1 text-xs text-muted-foreground">
@@ -487,8 +564,10 @@ onMounted(async () => {
                 </div>
               </TableCell>
               <TableCell class="text-right font-mono text-xs">
-                <div class="text-foreground">{{ formatAmount(batch.platform_fee_amount, batch.currency) }}</div>
-                <div class="text-muted-foreground">{{ batch.platform_fee_rate || feeRateInput }}%</div>
+                <div :class="Number(batch.platform_fee_amount ?? 0) === 0 ? 'text-muted-foreground' : 'text-foreground'">
+                  {{ formatAmount(batch.platform_fee_amount, batch.currency) }}
+                </div>
+                <div class="text-muted-foreground">{{ batch.platform_fee_rate ?? feeRateInput }}%</div>
               </TableCell>
               <TableCell class="text-right font-mono text-xs">
                 <div class="text-sm font-semibold" :class="profitClass(batch.real_profit)">
@@ -577,6 +656,127 @@ onMounted(async () => {
       :batch="editingBatch"
       @saved="handleBatchSaved"
     />
+
+    <Dialog v-model:open="feeModalOpen">
+      <DialogContent class="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{{ t('admin.cardSecretProfits.feeModal.title') }}</DialogTitle>
+        </DialogHeader>
+        <div class="space-y-4 py-2">
+          <p class="rounded-lg border border-border/80 bg-muted/30 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+            {{ t('admin.cardSecretProfits.feeModal.description') }}
+          </p>
+
+          <div class="space-y-1.5 rounded-lg border border-border p-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p class="text-sm font-medium text-foreground">{{ t('admin.cardSecretProfits.feeModal.defaultRateLabel') }}</p>
+                <p class="text-xs text-muted-foreground">{{ t('admin.cardSecretProfits.feeModal.defaultRateHint') }}</p>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <Input
+                  v-model="feeRateInput"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  class="h-8 w-24 text-right font-mono text-sm"
+                />
+                <span class="text-xs text-muted-foreground">%</span>
+                <Button size="sm" variant="ghost" class="h-8 px-2 text-xs" @click="feeRateInput = '0.00'">
+                  {{ t('admin.cardSecretProfits.feeModal.setZero') }}
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <p class="text-xs font-medium text-muted-foreground">{{ t('admin.cardSecretProfits.feeModal.channelsTitle') }}</p>
+            <div v-if="paymentChannels.length === 0 && orphanChannelIds.length === 0" class="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+              {{ t('admin.cardSecretProfits.feeModal.channelsEmpty') }}
+            </div>
+            <div v-else class="max-h-72 space-y-2 overflow-y-auto pr-1">
+              <div
+                v-for="ch in paymentChannels"
+                :key="ch.id"
+                class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2.5"
+              >
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="truncate text-sm font-medium text-foreground">{{ ch.name }}</span>
+                    <span
+                      class="rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+                      :class="ch.is_active ? 'border border-emerald-200 bg-emerald-50 text-emerald-700' : 'border border-border bg-muted text-muted-foreground'"
+                    >
+                      {{ ch.is_active ? t('admin.cardSecretProfits.feeModal.channelActive') : t('admin.cardSecretProfits.feeModal.channelInactive') }}
+                    </span>
+                  </div>
+                  <div class="mt-0.5 text-[11px] text-muted-foreground">
+                    #{{ ch.id }} · {{ ch.provider_type }} / {{ ch.channel_type }}
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <Input
+                    :model-value="channelFeeRateInputs[String(ch.id)] ?? ''"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    :placeholder="t('admin.cardSecretProfits.feeModal.followDefaultPlaceholder', { rate: feeRateInput || '0.00' })"
+                    class="h-8 w-32 text-right font-mono text-xs"
+                    @update:model-value="setChannelRate(ch.id, String($event ?? ''))"
+                  />
+                  <span class="text-xs text-muted-foreground">%</span>
+                  <Button size="sm" variant="ghost" class="h-8 px-2 text-xs" @click="setChannelRate(ch.id, '0.00')">
+                    {{ t('admin.cardSecretProfits.feeModal.setZero') }}
+                  </Button>
+                  <Button
+                    v-if="(channelFeeRateInputs[String(ch.id)] ?? '').trim() !== ''"
+                    size="sm"
+                    variant="ghost"
+                    class="h-8 px-2 text-xs text-muted-foreground"
+                    @click="setChannelRate(ch.id, '')"
+                  >
+                    {{ t('admin.cardSecretProfits.feeModal.useDefault') }}
+                  </Button>
+                </div>
+              </div>
+
+              <div
+                v-for="orphanId in orphanChannelIds"
+                :key="orphanId"
+                class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border bg-muted/20 px-3 py-2.5"
+              >
+                <div class="min-w-0 flex-1 text-sm text-muted-foreground">
+                  {{ t('admin.cardSecretProfits.feeModal.channelDeleted', { id: orphanId }) }}
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <Input
+                    :model-value="channelFeeRateInputs[orphanId] ?? ''"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    class="h-8 w-28 text-right font-mono text-xs"
+                    @update:model-value="setChannelRate(orphanId, String($event ?? ''))"
+                  />
+                  <span class="text-xs text-muted-foreground">%</span>
+                  <Button size="sm" variant="ghost" class="h-8 px-2 text-xs text-muted-foreground" @click="setChannelRate(orphanId, '')">
+                    {{ t('admin.cardSecretProfits.feeModal.useDefault') }}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" @click="feeModalOpen = false">{{ t('admin.common.cancel') }}</Button>
+          <Button :disabled="feeSaving" @click="saveFeeSetting">
+            {{ feeSaving ? t('admin.common.saving') : t('admin.common.save') }}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
 
     <Dialog v-model:open="vaultModalOpen">
       <DialogContent class="sm:max-w-lg">

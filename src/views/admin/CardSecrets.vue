@@ -1097,7 +1097,7 @@ onMounted(async () => {
                 <span class="font-mono text-foreground">{{ batch.net_revenue || '0.00' }}</span>
               </div>
               <div>
-                <span class="text-muted-foreground">{{ t('admin.cardSecretProfits.table.platformFee') }}({{ batch.platform_fee_rate || '1.58' }}%)：</span>
+                <span class="text-muted-foreground">{{ t('admin.cardSecretProfits.table.platformFee') }}({{ batch.platform_fee_rate ?? '0.00' }}%)：</span>
                 <span class="font-mono text-foreground">{{ batch.platform_fee_amount || '0.00' }}</span>
               </div>
               <div>

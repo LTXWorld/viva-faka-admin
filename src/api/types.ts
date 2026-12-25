@@ -252,6 +252,7 @@ export interface AdminCardSecretBatchProfitOverview {
   offline_revenue: string
   net_revenue: string
   platform_fee_rate: string
+  effective_fee_rate?: string
   platform_fee_amount: string
   real_profit: string
   currency: string
@@ -259,6 +260,7 @@ export interface AdminCardSecretBatchProfitOverview {
 
 export interface AdminCardSecretBatchProfitSetting {
   platform_fee_rate: string
+  channel_fee_rates?: Record<string, string>
   vault_sync_enabled?: boolean
   vault_endpoint_url?: string
   has_vault_api_token?: boolean
@@ -268,6 +270,7 @@ export interface AdminCardSecretBatchProfitSetting {
 
 export interface AdminCardSecretBatchProfitSettingPayload {
   platform_fee_rate?: string | number
+  channel_fee_rates?: Record<string, string | number>
   vault_sync_enabled?: boolean
   vault_endpoint_url?: string
   vault_api_token?: string
